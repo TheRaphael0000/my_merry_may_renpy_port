@@ -30,6 +30,16 @@ style menu_button_text is button_text:
 
 
 default persistent.textbox_alpha = 0.75
+default persistent.seen_cgs = set()
+
+init python:
+    def mark_cg_seen(cg_id):
+        seen = persistent.seen_cgs
+        if seen is None:
+            seen = persistent.seen_cgs = set()
+        if cg_id not in seen:
+            seen.add(cg_id)
+            renpy.save_persistent()
 
 style pref_bar is bar:
     xsize 260
@@ -51,6 +61,7 @@ screen main_menu():
             spacing 6
             textbutton "New Game" action Start() style "menu_button"
             textbutton "Chapter Select" action ShowMenu("chapter_select") style "menu_button"
+            textbutton "Gallery" action ShowMenu("gallery") style "menu_button"
             textbutton "Load" action ShowMenu("custom_load") style "menu_button"
             textbutton "Settings" action ShowMenu("preferences") style "menu_button"
             textbutton "Quit" action Quit(confirm=False) style "menu_button"
@@ -78,6 +89,46 @@ screen chapter_select():
                 for scene_label, title in CHAPTERS:
                     textbutton f"{scene_label}  {title}" action Start(scene_label) style "menu_button"
             textbutton "Return" action Return() style "menu_button"
+
+
+screen gallery():
+    tag menu
+    add "menu_bg"
+    frame:
+        background "#000000cc"
+        xalign 0.5
+        yalign 0.5
+        xsize 620
+        ysize 460
+        padding (16, 12)
+        vbox:
+            spacing 6
+            text "Gallery" style "menu_label"
+            vpgrid:
+                cols 4
+                ysize 360
+                spacing 6
+                mousewheel True
+                draggable True
+                for cg_id in CG_IDS:
+                    if cg_id in persistent.seen_cgs:
+                        button:
+                            action Show("cg_view", cg_id=cg_id)
+                            add ("cg_%03d_00" % cg_id) xysize (140, 105)
+                    else:
+                        frame:
+                            background "#222222"
+                            xysize (140, 105)
+                            text "???" align (0.5, 0.5) style "menu_button_text"
+            textbutton "Back" action Return() style "menu_button"
+
+
+screen cg_view(cg_id):
+    modal True
+    zorder 200
+    add Solid("#000000")
+    add ("cg_%03d_00" % cg_id) align (0.5, 0.5)
+    textbutton "Back" action Hide("cg_view") xalign 0.98 yalign 0.02 style "menu_button"
 
 
 screen preferences():
@@ -171,6 +222,7 @@ screen custom_pause():
             textbutton "Save" action ShowMenu("custom_save") style "menu_button"
             textbutton "Load" action ShowMenu("custom_load") style "menu_button"
             textbutton "Settings" action ShowMenu("preferences") style "menu_button"
+            textbutton "Gallery" action ShowMenu("gallery") style "menu_button"
             textbutton "Main Menu" action MainMenu() style "menu_button"
 
 

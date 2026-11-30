@@ -142,6 +142,18 @@ def main() -> None:
     chapter_lines.append("")
     (script_dir / "chapters.rpy").write_text("\n".join(chapter_lines), encoding="utf-8")
 
+    # Event-CG ids from the game's cgf3m table (its own CG gallery).
+    cg_sym = next((s for s in elf.symbols() if s.name == "cgf3m"), None)
+    cg_ids: list[int] = []
+    if cg_sym and cg_sym.size:
+        raw = elf.read_vaddr(cg_sym.value, cg_sym.size)
+        cg_ids = sorted({int.from_bytes(raw[i : i + 2], "little") for i in range(0, len(raw), 2)})
+    (script_dir / "gallery.rpy").write_text(
+        "# Generated: event-CG ids from cgf3m (the game's CG gallery).\n"
+        "define CG_IDS = %r\n" % cg_ids,
+        encoding="utf-8",
+    )
+
     # merged character definitions
     used: dict[str, str] = {}
     lines = ["# Generated character definitions.", "define narrator = Character(None)", ""]

@@ -250,6 +250,7 @@ def render(
                 lines.append(f"    hide char{cid}")
             char_state.clear()
             last_char_id = -1
+            lines.append(f"    $ mark_cg_seen({bg_id})")
         elif op == 0x13:
             lines.append(f"    # bgm {node.get('bgm_id')} (IECS, not rendered yet)")
         elif op == 0x3B and node.get("wait_frames"):

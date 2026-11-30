@@ -22,6 +22,8 @@ The original game's complex menus are out of scope.
 - [x] Simple custom load/save menu (`A000\A013` backdrop).
 - [x] Basic VN settings: music/voice/sound volume, text speed, auto-forward,
       textbox opacity and fullscreen.
+- [x] CG gallery of seen event CGs (`cgf3m`), reachable from the main and pause
+      menus.
 - [x] Ren'Py 8.6.2 lint clean; launch without traceback.
 
 ## Milestones
