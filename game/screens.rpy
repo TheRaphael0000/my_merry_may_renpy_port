@@ -25,6 +25,7 @@ style menu_button_text is button_text:
     size 20
     color "#ffffff"
     hover_color "#ffdd88"
+    selected_color "#ffdd88"
     outlines [(2, "#000000", 0, 0)]
 
 
@@ -87,10 +88,10 @@ screen preferences():
         xalign 0.5
         yalign 0.5
         xsize 600
-        ysize 430
+        ysize 460
         padding (16, 12)
         vbox:
-            spacing 10
+            spacing 8
             text "Settings" style "menu_label"
             hbox:
                 spacing 10
@@ -116,6 +117,12 @@ screen preferences():
                 spacing 10
                 text "Textbox opacity" style "menu_button_text" xsize 170
                 bar value FieldValue(persistent, "textbox_alpha", range=1.0) style "pref_bar"
+            text "Fast-forward" style "menu_label" size 20
+            hbox:
+                spacing 14
+                textbutton "Skip unseen" action Preference("skip", "toggle") style "menu_button"
+                textbutton "Skip after choices" action Preference("after choices", "toggle") style "menu_button"
+                textbutton "Skip transitions" action InvertSelected(Preference("transitions", "toggle")) style "menu_button"
             hbox:
                 spacing 12
                 textbutton "Fullscreen" action Preference("display", "toggle") style "menu_button"
