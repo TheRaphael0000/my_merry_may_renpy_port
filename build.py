@@ -198,9 +198,9 @@ def main() -> None:
         if args.renpy is None:
             raise SystemExit("--lint/--run require --renpy <path to renpy.exe>")
         if args.lint:
-            run_exe(args.renpy, game, "lint")
+            run_exe(args.renpy, game.parent, "lint")
         if args.run:
-            run_exe(args.renpy, game)
+            run_exe(args.renpy, game.parent)
 
 
 if __name__ == "__main__":
