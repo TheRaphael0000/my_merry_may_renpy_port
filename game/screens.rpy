@@ -177,6 +177,7 @@ screen custom_file_slots(title):
             hbox:
                 spacing 12
                 textbutton "Settings" action ShowMenu("preferences") style "menu_button"
+                textbutton "Main Menu" action MainMenu() style "menu_button"
                 textbutton "Return" action Return() style "menu_button"
 
 
