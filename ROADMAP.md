@@ -20,6 +20,8 @@ The original game's complex menus are out of scope.
 - [x] Voicelines (3,179) decoded from SPU2 ADPCM to OGG at 44.1 kHz.
 - [x] Mouth flap while a voice plays.
 - [x] Simple custom load/save menu (`A000\A013` backdrop).
+- [x] Basic VN settings: music/voice/sound volume, text speed, auto-forward,
+      textbox opacity and fullscreen.
 - [x] Ren'Py 8.6.2 lint clean; launch without traceback.
 
 ## Milestones

@@ -28,6 +28,16 @@ style menu_button_text is button_text:
     outlines [(2, "#000000", 0, 0)]
 
 
+default persistent.textbox_alpha = 0.75
+
+style pref_bar is bar:
+    xsize 260
+    ysize 14
+    left_bar Solid("#ffdd88")
+    right_bar Solid("#444444")
+    thumb Solid("#ffffff", xsize=8)
+
+
 screen main_menu():
     tag menu
     add "menu_bg"
@@ -41,6 +51,7 @@ screen main_menu():
             textbutton "New Game" action Start() style "menu_button"
             textbutton "Chapter Select" action ShowMenu("chapter_select") style "menu_button"
             textbutton "Load" action ShowMenu("custom_load") style "menu_button"
+            textbutton "Settings" action ShowMenu("preferences") style "menu_button"
             textbutton "Quit" action Quit(confirm=False) style "menu_button"
 
 
@@ -66,6 +77,65 @@ screen chapter_select():
                 for scene_label, title in CHAPTERS:
                     textbutton f"{scene_label}  {title}" action Start(scene_label) style "menu_button"
             textbutton "Return" action Return() style "menu_button"
+
+
+screen preferences():
+    tag menu
+    add "menu_bg"
+    frame:
+        background "#000000cc"
+        xalign 0.5
+        yalign 0.5
+        xsize 600
+        ysize 430
+        padding (16, 12)
+        vbox:
+            spacing 10
+            text "Settings" style "menu_label"
+            hbox:
+                spacing 10
+                text "Music volume" style "menu_button_text" xsize 170
+                bar value Preference("music volume") style "pref_bar"
+            hbox:
+                spacing 10
+                text "Voice volume" style "menu_button_text" xsize 170
+                bar value Preference("voice volume") style "pref_bar"
+            hbox:
+                spacing 10
+                text "Sound volume" style "menu_button_text" xsize 170
+                bar value Preference("sound volume") style "pref_bar"
+            hbox:
+                spacing 10
+                text "Text speed" style "menu_button_text" xsize 170
+                bar value Preference("text speed") style "pref_bar"
+            hbox:
+                spacing 10
+                text "Auto-forward" style "menu_button_text" xsize 170
+                bar value Preference("auto-forward time") style "pref_bar"
+            hbox:
+                spacing 10
+                text "Textbox opacity" style "menu_button_text" xsize 170
+                bar value FieldValue(persistent, "textbox_alpha", range=1.0) style "pref_bar"
+            hbox:
+                spacing 12
+                textbutton "Fullscreen" action Preference("display", "toggle") style "menu_button"
+                textbutton "Return" action Return() style "menu_button"
+
+
+screen say(who, what):
+    window:
+        id "window"
+        background Solid((0, 0, 0, int(255 * persistent.textbox_alpha)))
+        xalign 0.5
+        yalign 1.0
+        xsize 620
+        ysize 150
+        padding (16, 12)
+        vbox:
+            spacing 4
+            if who is not None:
+                text who id "who" style "menu_label"
+            text what id "what" style "menu_button_text"
 
 
 screen custom_save():
@@ -104,7 +174,10 @@ screen custom_file_slots(title):
                             text FileTime(i, format="%m-%d %H:%M", empty="empty"):
                                 style "menu_button_text"
                                 size 12
-            textbutton "Return" action Return() style "menu_button"
+            hbox:
+                spacing 12
+                textbutton "Settings" action ShowMenu("preferences") style "menu_button"
+                textbutton "Return" action Return() style "menu_button"
 
 
 # Full-screen text mode (the original game hides the ADV window for narration).
