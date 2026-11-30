@@ -136,3 +136,25 @@ screen nvl(dialogue, items=None):
                 spacing 4
                 for i in items:
                     textbutton i.caption action i.action style "menu_button"
+
+
+# Quit / overwrite / other confirmations (config.confirm_screen uses this).
+screen confirm(message, yes_action, no_action):
+    modal True
+    zorder 200
+    add "menu_bg"
+    frame:
+        background "#000000dd"
+        xalign 0.5
+        yalign 0.5
+        xsize 420
+        ysize 170
+        padding (20, 16)
+        vbox:
+            spacing 12
+            text message style "menu_label"
+            hbox:
+                spacing 20
+                textbutton "Yes" action yes_action style "menu_button"
+                textbutton "No" action no_action style "menu_button"
+    key "game_menu" action no_action
