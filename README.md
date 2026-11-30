@@ -11,28 +11,14 @@ Core gameplay plus simple menus: backgrounds, script, choices/branching, scene
 flow, character sprites, voicelines, and a **simple custom load/save menu** using
 ISO assets. The original game's complex menus are not recreated.
 
+See [`ROADMAP.md`](ROADMAP.md) for current status and remaining work.
+
 ## Legal / distribution model
 
 This repository contains **only code and documentation**. Copyrighted game
 assets (images, music, voice, video and script text) are not committed. To
 build a playable copy, you must supply your own legally obtained copy of the
 game; the tools extract and convert assets locally.
-
-## Current status
-
-- [x] ISO inventory and format identification
-- [x] Image decoders (CPS + TIM2 / ogdt) and PNG converter
-- [x] Background CG extraction (`LOC_MMM_BG_R00` -> `A000\A014.` -> PNG)
-- [x] Script VM decoding: operands, text records, labels, gotos, choices
-- [x] Opening (`O0`) + main story (`O1`): 36 blocks, 9,539 dialogue lines,
-      73,294 words, 25 menus
-- [x] Character sprites (`stand_brc` -> `A018`, `LOC_KUTI_R00` -> `A01A`) with
-      per-sprite mouth alignment
-- [x] Voice lines (CD-XA ADPCM in `A980` -> OGG, 44.1 kHz) with mouth flap
-- [x] Simple custom load/save menu using ISO assets
-- [ ] IECS BGM synthesis (sequenced audio)
-- [ ] Lip-sync from `LOC_RSYNC_R00` (currently a fixed flap)
-- [ ] Story flow between overlays / remaining `O2`-`O7` scenes
 
 ## Layout
 
