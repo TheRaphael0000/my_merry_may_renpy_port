@@ -96,7 +96,12 @@ screen nvl(dialogue, items=None):
             for d in dialogue:
                 window:
                     id d.window_id
+                    if d.who is not None:
+                        text d.who:
+                            id d.who_id
+                            style "menu_label"
                     text d.what:
+                        id d.what_id
                         style "menu_button_text"
                         size 22
         if items:
