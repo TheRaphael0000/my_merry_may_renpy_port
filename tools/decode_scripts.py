@@ -1,15 +1,23 @@
 """Decode KID/KID PS2 OLM script arrays into a small JSON IR.
 
-This first-pass decoder is intentionally conservative. It finds 32-bit opcodes
-(`0xF0000000..0xF0000071`), preserves raw operand words, and separately resolves
-operands that point at NUL-terminated text. Unknown opcodes and raw operands are
-kept rather than dropped.
+The script is a 32-bit word stream executed by ``oscrExeCommand``.  Two kinds of
+entry appear:
+
+* a command: ``0xF0000000 | opcode`` followed by ``N`` operand words, where ``N``
+  was derived from the dispatcher jump table and each handler's
+  ``scr_adrIndex`` advance (see ``docs/opcode-map.md``);
+* a text record: a 4-word tuple ``(string_ptr, 0, 0, line_index)``.  Pointer
+  words (``0x00100000 .. 0x7fffffff``) take the dedicated text path in
+  ``oscrExeCommand``; they are *not* opcodes.
+
+Block 0 of ``OLM/O1`` (``0x4680..0x6CEC``) is the command area of the first
+scene; the bytes that follow are the scene's string pool.
 
 Example:
     python tools/decode_scripts.py \
         --overlay work/iso/OLM/O1 \
         --start 0x4680 \
-        --end 0x9ce0 \
+        --end 0x6cec \
         --scene sc0101 \
         --out work/sc0101.json
 """
@@ -18,28 +26,67 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import struct
 from pathlib import Path
 from typing import Any
 
 OVERLAY_BASE = 0x4D3600
 OPCODE_BASE = 0xF0000000
-OPCODE_COUNT = 0x72  # 114 entries in oscrExeCommand table
+MEMORIES_SADR = 0x2D44D0
+PROGRAM_BLOCKS = 18
 
-PRINTABLE_RE = re.compile(rb"[ -~]{1,}")
+# Total words consumed by an opcode word *plus* its operands.  Derived from the
+# dispatcher jump table at 0x30A340 and the ``scr_adrIndex`` advance in each
+# handler; the values below were cross-checked by requiring a clean linear parse
+# of the first scene.  See docs/opcode-map.md.
+OPCODE_LENGTHS: dict[int, int] = {
+    0x00: 3, 0x01: 4, 0x02: 4, 0x03: 4, 0x04: 3, 0x05: 3, 0x06: 4,
+    0x07: 2, 0x08: 2, 0x09: 3, 0x0A: 3, 0x0B: 2, 0x0C: 2, 0x0D: 3,
+    0x0F: 3, 0x10: 2, 0x12: 2, 0x13: 2, 0x14: 2, 0x15: 4, 0x16: 1,
+    0x17: 4, 0x1E: 2,
+    0x2B: 1, 0x2C: 2, 0x2D: 2, 0x2E: 4, 0x2F: 2, 0x30: 4, 0x31: 4,
+    0x32: 3, 0x33: 2, 0x34: 2, 0x35: 2, 0x36: 2, 0x37: 1, 0x38: 4, 0x39: 2,
+    0x3A: 2, 0x3B: 2, 0x3C: 5, 0x3D: 4, 0x3E: 2, 0x3F: 4, 0x40: 6,
+    0x41: 3, 0x42: 1, 0x43: 3, 0x44: 2, 0x45: 1, 0x46: 2, 0x47: 7,
+    0x48: 4, 0x49: 3, 0x4A: 2, 0x4B: 1, 0x4C: 6, 0x4D: 2, 0x4E: 6,
+    0x4F: 4, 0x50: 2, 0x51: 2, 0x52: 3, 0x53: 1, 0x54: 3, 0x55: 4,
+    0x56: 4, 0x57: 2, 0x58: 1, 0x59: 2, 0x5A: 8, 0x5B: 2, 0x5C: 3,
+    0x5D: 2, 0x5E: 2, 0x5F: 2, 0x61: 2, 0x6C: 2, 0x6D: 5, 0x6E: 3,
+    0x6F: 3, 0x70: 2, 0x71: 3,
+}
 
+OPCODE_NAMES: dict[int, str] = {
+    0x00: "SentakuWrite", 0x01: "SentakuDisp", 0x02: "BgFadeOn", 0x03: "BgFadeOff",
+    0x04: "CharDispOn", 0x05: "CharDispOff", 0x06: "SetScript", 0x07: "TitleFlagManage",
+    0x08: "LabelDef", 0x0D: "XA", 0x0F: "CgDisp", 0x10: "CgMove", 0x12: "XaStop",
+    0x13: "BgmPlay", 0x14: "BgmStop", 0x1E: "MendInit",
+    0x2C: "GotoLvl", 0x2D: "GetRnd", 0x2E: "BgDispEx", 0x2F: "MmmWait",
+    0x30: "IfMmm", 0x31: "BgUvAuto", 0x32: "Jnequ",
+    0x37: "BgUvSave", 0x38: "ChrPos0Auto", 0x39: "ChrPosSave",
+    0x3B: "Wait", 0x3C: "ViewBgChar", 0x3D: "ChrSclAuto", 0x3E: "ChrPri",
+    0x3F: "ChrPos0", 0x40: "ChrDspw", 0x41: "SeSta", 0x42: "SeStp",
+    0x43: "FadeOut", 0x44: "FadeIn", 0x46: "ChrErsW", 0x47: "ChrDspt",
+    0x49: "SeSta2", 0x4A: "ChrCol", 0x4B: "TextSave", 0x4C: "EffQuaSta",
+    0x4E: "ChrDspEx", 0x4F: "CgDsp", 0x50: "VibMac", 0x51: "VoSta",
+    0x52: "VoPly", 0x53: "VoStp", 0x5C: "ChrScln", 0x5D: "ChrScrnSave",
+    0x5E: "QuickSave", 0x61: "Eos", 0x6C: "Label", 0x6D: "BgUvSet",
+    0x6E: "IfNotZero", 0x6F: "GotoLvl2", 0x70: "PlusEffect", 0x71: "IfZero",
+}
 
-def is_opcode(word: int) -> bool:
-    return OPCODE_BASE <= word < OPCODE_BASE + OPCODE_COUNT
-
-
-def opcode_name(word: int) -> int:
-    return word - OPCODE_BASE
+TEXT_RECORD_WORDS = 4
 
 
 def read_word(data: bytes, offset: int) -> int:
     return struct.unpack_from("<I", data, offset)[0]
+
+
+def is_opcode(word: int) -> bool:
+    return OPCODE_BASE <= word < OPCODE_BASE + 0x100
+
+
+def is_pointer(word: int) -> bool:
+    """Words in this range take the text-record path in ``oscrExeCommand``."""
+    return 0x00100000 <= word < 0x80000000
 
 
 def read_cstring(data: bytes, offset: int) -> str | None:
@@ -52,16 +99,12 @@ def read_cstring(data: bytes, offset: int) -> str | None:
     raw = data[offset:end]
     if not raw:
         return None
-    # PS2 KID script strings in this build are ASCII/UTF-8-compatible English.
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         return None
     if not text:
         return None
-    # Require at least one printable character and no control bytes except escapes
-    # used by the original text renderer (\k, \p, \n are kept as literal backslash
-    # sequences in the data, so they do not count as control bytes here).
     if not any(ch.isprintable() or ch.isspace() for ch in text):
         return None
     return text
@@ -73,19 +116,48 @@ def resolve_pointer(data: bytes, word: int) -> str | None:
     return read_cstring(data, word - OVERLAY_BASE)
 
 
-def extract_text(data: bytes, raws: list[int]) -> list[str]:
-    """Return de-duplicated text strings referenced by raw operand words."""
-    out: list[str] = []
-    for word in raws:
-        text = resolve_pointer(data, word)
-        if text is None:
-            continue
-        # Dialogue in this build uses \k wait-click and \p page markers. Keep all
-        # strings containing those markers; filter out pure asset-name operands.
-        if "\\k" in text or "\\p" in text:
-            if text not in out:
-                out.append(text)
-    return out
+def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
+    """Best-effort typed view of a command's operands (core gameplay only)."""
+    if op in (0x02, 0x03):  # BgFadeOn/BgFadeOff: cg id in operand[1]
+        return {
+            "bg_id": operands[1] & 0xFFFF,
+            "fade": operands[0],
+            "mode": operands[2] if len(operands) > 2 else None,
+        }
+    if op == 0x2E:  # BgDispEx: cg id + two UV rectangles
+        return {
+            "bg_id": operands[0] & 0xFFFF,
+            "bg_flags": operands[0] >> 16,
+            "uv0": [operands[1] >> 16, operands[1] & 0xFFFF],
+            "uv1": [operands[2] >> 16, operands[2] & 0xFFFF],
+        }
+    if op == 0x13:  # BgmPlay: id in high half, volume in low half
+        return {
+            "bgm_id": operands[0] >> 16,
+            "volume": operands[0] & 0xFFFF,
+        }
+    if op == 0x0D:  # XA: text/voice sync setup
+        return {"xa_channel": operands[0], "rsync_index": operands[1]}
+    if op == 0x00:  # SentakuWrite: slot (1-based) + choice text pointer
+        return {"choice_slot": operands[0], "text_pointer": operands[1]}
+    if op == 0x01:  # SentakuDisp: packed selected/count
+        return {
+            "choice_count": operands[1] >> 16,
+            "default_slot": operands[1] & 0xFFFF,
+        }
+    if op == 0x3B:
+        return {"wait_frames": operands[0]}
+    if op == 0x08:  # LabelDef
+        return {"label_id": operands[0]}
+    if op in (0x0B, 0x2C):  # GotoLvl (search from start / forward)
+        return {"label_target": operands[0]}
+    if op == 0x6F:  # choice dispatch: (slot, target label)
+        return {"branch_slot": operands[0], "label_target": operands[1]}
+    if op in (0x43, 0x44):
+        return {"params": list(operands)}
+    if op in (0x51, 0x52, 0x53):
+        return {"voice": operands[0] if operands else None}
+    return {}
 
 
 def decode_overlay(
@@ -97,48 +169,85 @@ def decode_overlay(
 ) -> dict[str, Any]:
     if end is None:
         end = len(data) & ~3
-    start = max(0, min(start, len(data)))
-    end = max(start, min(end, len(data)))
-    start &= ~3
-    end &= ~3
+    start = max(0, min(start, len(data))) & ~3
+    end = max(start, min(end, len(data))) & ~3
 
-    # Word stream in [start, end).
-    words = [read_word(data, off) for off in range(start, end, 4)]
-    op_positions = [i for i, w in enumerate(words) if is_opcode(w)]
-
-    commands: list[dict[str, Any]] = []
+    nodes: list[dict[str, Any]] = []
     text: list[str] = []
 
-    for idx, pos in enumerate(op_positions):
-        word = words[pos]
-        next_pos = op_positions[idx + 1] if idx + 1 < len(op_positions) else len(words)
-        raws = words[pos + 1 : next_pos]
-        source_offset = start + pos * 4
-        raw_hex = [f"0x{w:08x}" for w in raws]
-        cmd_text = extract_text(data, raws)
+    pos = start
+    while pos + 4 <= end:
+        word = read_word(data, pos)
 
-        commands.append(
-            {
-                "op": opcode_name(word),
-                "op_name": None,  # filled by caller if opcode table is supplied
-                "word": f"0x{word:08x}",
-                "source_offset": f"0x{source_offset:x}",
-                "scr_word_index": pos,
-                "raw": raw_hex,
-                "text": cmd_text,
+        if is_opcode(word):
+            op = word - OPCODE_BASE
+            length = OPCODE_LENGTHS.get(op)
+            if length is None:
+                raise ValueError(
+                    f"unknown opcode 0x{op:02x} at 0x{pos:x} (add it to OPCODE_LENGTHS)"
+                )
+            operands = [read_word(data, pos + 4 * i) for i in range(1, length)]
+            node: dict[str, Any] = {
+                "kind": "command",
+                "op": op,
+                "op_name": OPCODE_NAMES.get(op),
+                "offset": f"0x{pos:x}",
+                "operands": operands,
             }
-        )
+            node.update(operand_semantics(op, operands))
+            if op == 0x00 and len(operands) >= 2:
+                node["choice_text"] = resolve_pointer(data, operands[1])
+            nodes.append(node)
+            pos += 4 * length
+            continue
 
-        for item in cmd_text:
-            if item not in text:
-                text.append(item)
+        if is_pointer(word):
+            if pos + 4 * TEXT_RECORD_WORDS > end:
+                break
+            fields = [read_word(data, pos + 4 * i) for i in range(TEXT_RECORD_WORDS)]
+            pointer, unknown_a, unknown_b, index = fields
+            line = resolve_pointer(data, pointer)
+            if line is not None:
+                text.append(line)
+            nodes.append(
+                {
+                    "kind": "text",
+                    "offset": f"0x{pos:x}",
+                    "pointer": f"0x{pointer:08x}",
+                    "index": index,
+                    "flags": [unknown_a, unknown_b],
+                    "text": line,
+                }
+            )
+            pos += 4 * TEXT_RECORD_WORDS
+            continue
 
+        # A zero or other small word is not part of the command stream: a string
+        # pool begins here.  Code can resume after the pool at a later label
+        # definition (labels are valid entry points and gotos scan past pools).
+        resume = None
+        p = pos + 4
+        while p + 12 <= end:
+            if read_word(data, p) == 0xF0000008:
+                label_id = read_word(data, p + 4)
+                following = read_word(data, p + 8)
+                if label_id < 0x10000 and (is_opcode(following) or is_pointer(following)):
+                    resume = p
+                    break
+            p += 4
+        if resume is None:
+            break
+        pos = resume
+
+    commands = [n for n in nodes if n["kind"] == "command"]
     return {
         "scene": scene,
         "source": source,
         "overlay_base": f"0x{OVERLAY_BASE:x}",
         "start": f"0x{start:x}",
         "end": f"0x{end:x}",
+        "stop": f"0x{pos:x}",
+        "nodes": nodes,
         "commands": commands,
         "text": text,
     }
@@ -150,20 +259,39 @@ def main() -> None:
     parser.add_argument("--start", type=lambda x: int(x, 0), default=0, help="file offset of first word in scr_adr")
     parser.add_argument("--end", type=lambda x: int(x, 0), default=None, help="exclusive file offset end; default EOF")
     parser.add_argument("--scene", default="scene", help="scene name for JSON IR")
+    parser.add_argument("--elf", type=Path, help="SLPS_251.92, required for --program/--block")
+    parser.add_argument("--program", type=int, help="script program 0..3")
+    parser.add_argument("--block", type=int, help="script block 0..17")
     parser.add_argument("--out", type=Path, required=True, help="output JSON path")
     args = parser.parse_args()
 
     data = args.overlay.read_bytes()
+    start, end = args.start, args.end
+    if args.program is not None and args.block is not None:
+        if args.elf is None:
+            parser.error("--program/--block require --elf")
+        from elf import ELF32
+
+        table = struct.unpack("<72I", ELF32(args.elf).read_vaddr(MEMORIES_SADR, 72 * 4))
+        blocks = table[args.program * PROGRAM_BLOCKS : (args.program + 1) * PROGRAM_BLOCKS]
+        start = blocks[args.block] - OVERLAY_BASE
+        end = (
+            blocks[args.block + 1] - OVERLAY_BASE
+            if args.block + 1 < PROGRAM_BLOCKS
+            else start + 0x10000
+        )
     ir = decode_overlay(
         data=data,
-        start=args.start,
-        end=args.end,
+        start=start,
+        end=end,
         scene=args.scene,
         source=str(args.overlay),
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(ir, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"wrote {args.out} ({len(ir['commands'])} commands, {len(ir['text'])} text strings)")
+    n_cmd = len(ir["commands"])
+    n_txt = sum(1 for n in ir["nodes"] if n["kind"] == "text")
+    print(f"wrote {args.out} ({n_cmd} commands, {n_txt} text records, stop={ir['stop']})")
 
 
 if __name__ == "__main__":

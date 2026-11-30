@@ -105,7 +105,137 @@ The command dispatcher is `oscrExeCommand` in `SLPS_251.92` at `0x182970`.
 | `0x70` | `0xF0000070` | `oscrPlusEffect` | effect |
 | `0x71` | `0xF0000071` | `oscrIfZero` | conditional |
 
-Unused/noop opcodes observed in the table include `0x0e`, `0x19-0x1d`, `0x1f-0x28`, `0x60`, `0x62-0x6b`, `0x5b`, `0x5f`, `0x72+`. Exact operand counts for every handler still need verification from `scr_adrIndex` reads/writes.
+Unused/noop opcodes observed in the table include `0x0e`, `0x19-0x1d`, `0x1f-0x28`, `0x60`, `0x62-0x6b`, `0x5b`, `0x5f`, `0x72+`.
+
+## Operand lengths (verified 2026-11-30)
+
+Each handler advances `scr_adrIndex` by a fixed number of words.  That count
+(the opcode word plus its operands) was read from every handler in the jump
+table and then cross-checked by requiring a clean linear parse of scene 0101
+(`0x4680..0x6CEC`).  The table lives in `OPCODE_LENGTHS` in
+`tools/decode_scripts.py`.
+
+```text
+0x00:3 0x01:4 0x02:4 0x03:4 0x04:3 0x05:3 0x06:4 0x07:2 0x08:2 0x09:3
+0x0a:3 0x0b:2 0x0c:2 0x0d:3 0x0f:3 0x10:2 0x12:2 0x13:2 0x14:2 0x15:4
+0x16:1 0x17:4 0x1e:2 0x2b:1 0x2c:2 0x2d:2 0x2e:4 0x2f:2 0x30:4 0x31:4
+0x32:3 0x33:2 0x34:2 0x35:2 0x36:2 0x37:1 0x38:4 0x39:2 0x3a:2 0x3b:2 0x3c:5
+0x3d:4 0x3e:2 0x3f:4 0x40:6 0x41:3 0x42:1 0x43:3 0x44:2 0x45:1 0x46:2
+0x47:7 0x48:4 0x49:3 0x4a:2 0x4b:1 0x4c:6 0x4d:2 0x4e:6 0x4f:4 0x50:2
+0x51:2 0x52:3 0x53:1 0x54:3 0x55:4 0x56:4 0x57:2 0x58:1 0x59:2 0x5a:8
+0x5b:2 0x5c:3 0x5d:2 0x5e:2 0x5f:2 0x61:2 0x6c:2 0x6d:5 0x6e:3 0x6f:3
+0x70:2 0x71:3
+```
+
+Not yet pinned down (not present in scene 0101): `0x11`, `0x18`, `0x29`,
+`0x2a`, `0x33`, `0x45`, `0x48` (`4 or 5`), `0x4d`, `0x5a`, `0x61`.  Add them
+after checking their handlers if a later scene needs them.
+
+## Stream structure: text records
+
+`oscrExeCommand` inspects the next word before dispatch:
+
+* `0xF0000000..0xF0000071` → opcode command;
+* `0x00100000..0x7FFFFFFF` → **text record** (pointer path);
+* anything else (`0`, small ints) ends the current command block.
+
+A text record is four words:
+
+```text
+(string_ptr, unknown_a, unknown_b, line_index)
+```
+
+The pointer path (dispatch address `0x1829c0`) reads the string at
+`scr_adr + (scr_adrIndex + LanguageSel) * 4` and appends it to the dialogue
+buffer, then advances `scr_adrIndex` by 4.  The `line_index` is a global,
+monotonically increasing dialogue line number.
+
+## Script blocks / programs
+
+`oscrSetScript(a0 = prog_no, a1 = scr_adr)` (opcode `0x06`, 3 operands) resets
+`scr_adr` and `scr_adrIndex = 0`, switching to another block.  Block addresses
+are listed in `memories_sadr` (`0x2d44d0`): 4 programs × 18 blocks, 72 bytes per
+program.
+
+Scene 0101 is **program 1, block 0**: `0x4D7C80` (`O1` file offset `0x4680`).
+Program 1 block 1 starts at `0x4DD2E0` (file `0x9CE0`), which is exactly where
+scene 0101's block ends.  The block's command area ends around `0x6CEC`; the
+remaining bytes are the block's string pool.
+
+## Control flow: labels, gotos, choices
+
+Branching uses explicit labels rather than per-opcode jump tables:
+
+- `op 0x08 <id>` -- **label definition**.  `oscrGotoLvl` scans for this word.
+- `op 0x0b <id>` -- goto label `id`, scanning from the **start** of the block.
+- `op 0x2c <id>` -- goto label `id`, scanning **forward** from the current word.
+- `op 0x6f <slot> <id>` -- goto label `id`, scanning from the start; used as the
+  per-choice dispatch entry.
+- `op 0x36 <packed>` -- `oscrSwitchCheck`.  `packed = (variable << 16) | count`.
+  It reads the selected value from `ogame_dat`, then advances over `op 0x6f`
+  entries until one whose first operand matches, leaving execution there.
+
+A choice group therefore looks like:
+
+```text
+op 0x00  slot=1  text_ptr
+op 0x00  slot=2  text_ptr
+op 0x01  ...                # display and wait for selection
+op 0x36  0x00010002         # switch on selection, 2 cases
+op 0x6f  0  2               # selection 1 -> label 2
+op 0x6f  1  3               # selection 2 -> label 3
+op 0x08  2                  # label 2 (selection 1 branch)
+...
+op 0x0b  4                  # jump to merge label
+op 0x08  3                  # label 3 (selection 2 branch)
+...
+op 0x08  4                  # merge label
+```
+
+`tools/render_renpy.py` collapses this into a Ren'Py `menu`, emitting one
+`jump <scene>_L<id>` per option.
+
+All 18 blocks of program 1 (the story script) decode without unknown opcodes
+with the length table above; blocks 0, 3, 4, 6, 7, 8, 9 and 14 contain choices.
+
+## Background pipeline (verified)
+
+Both background commands resolve a 16-bit CG id through `LOC_MMM_BG_R00`
+(`0x2f6030`, 342 entries of `(offset, size)`):
+
+| Op | Handler | CG id |
+|---:|---|---|
+| `0x02` | `oscrBGFade` (`a1=1`) | `operand[1] & 0xffff` |
+| `0x03` | `oscrBGFade` (`a1=0`) | `operand[1] & 0xffff` |
+| `0x2e` | `oscrBgDispEx` | `operand[0] & 0xffff` |
+
+The `(offset, size)` pair addresses the packed archive `A000\A014.`
+(244,044,773 bytes).  Every entry is a CPS-compressed `ogdt` image, 640×480.
+`oscrBgDispEx` additionally carries two UV rectangles (`operand[1]`,
+`operand[2]`) used for pan/zoom; the decoded image itself is full-screen.
+
+`tools/cg_extract.py` reads `LOC_MMM_BG_R00` from the ELF, slices `A014` from
+the ISO, decodes each CPS/ogdt and writes `cg_NNN_00.png` plus
+`manifest.json`.  Scene 0101 uses CG ids 0, 1, 23, 31, 61, 94, 116, 147, 148,
+149; all 342 entries decode successfully.
+
+## Music pipeline
+
+Opcode `0x13` (`oscrSoundBgmPlay`) splits `operand[0]`:
+
+* high 16 bits → BGM id;
+* low 16 bits → volume.
+
+`vab_set2(bgm_id)` indexes `vab_data` (`0x2d0c60`, 161 entries × 8 bytes):
+`(vab_root, file_a, file_b, file_c)`.  `file_name_set` expands a file id as
+`cdrom0:\A%.3X\A%.3X.;1` where the folder is `id & ~0x1F` and the file is
+`id`.  Example: BGM 20 → id 124 → `A060\A07C.`, `A07D.`, `A07E.`.
+
+Each track is three IECS files: a small `sreV`/`daeH` header, a medium
+`sreV`/`uqeS` sequence, and a large sample bank.  This is **sequenced** audio,
+not streamed, so Ren'Py cannot play it directly; rendering it requires a PS2
+IECS/SPU2 synthesiser.  BGM commands are currently emitted as comments.
+Scene 0101 uses BGM ids 20, 11, 7, 12.
 
 ## Conditional tables
 

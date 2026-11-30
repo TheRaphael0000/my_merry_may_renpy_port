@@ -1,4 +1,4 @@
-# Entry point for the My Merry May vertical slice.
+﻿# Entry point for the My Merry May core-gameplay port.
 
 label start:
-    jump sc0101
+    jump p1b00

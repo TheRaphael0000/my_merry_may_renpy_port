@@ -17,6 +17,11 @@ reflect the hack's modifications; do not assume stock KID behavior.
 - Reference: **ISO only** (no emulator captures, transcript, or guide).
 - Distribution: **public release** — ship only code/converters; users supply their own ISO.
   Never commit `.iso`, `work/`, `game/assets/`, `game/cache/`, or `game/library/`.
+- **Scope: core gameplay + simple menus** (2026-11-30, revised). Port
+  backgrounds, music/SE/voice, script text, choices/branching, scene flow,
+  character sprites and voicelines. Also provide a **simple custom Ren'Py
+  load/save menu** using assets from the ISO — not a recreation of the original
+  game's complex menus (title/config/gallery/extras stay on Ren'Py defaults).
 
 ## Environment
 - Windows, PowerShell. `&&` is invalid in this PowerShell; use `;` or separate commands.
@@ -79,6 +84,13 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
 - `tools/convert_images.py` — scans files for CPS-wrapped TIM2/ogdt payloads,
   decompresses, decodes and writes PNGs (done). Verified on the extracted subset:
   **63 files scanned → 81 PNGs, 0 failures**.
+- `tools/cg_extract.py` — reads `LOC_MMM_BG_R00` from the ELF, slices the packed
+  archive `A000\A014.` from the ISO, and decodes every background CG (done).
+  **342 images, 0 failures**; writes `manifest.json` (CG id → PNG + size).
+- `tools/decode_scripts.py` — verified script-VM decoder (opcodes, operands,
+  4-word text records, block boundaries); emits the JSON IR.
+- `tools/render_renpy.py` — walks IR `nodes` and emits Ren'Py scenes with
+  backgrounds, fades, dialogue and waits.
 - `.gitignore`, `LICENSE` (MIT for our code only), `README.md`, `AGENTS.md` scaffolded.
 - `docs/inventory.csv` generated; `docs/image-formats.md` documents the codecs.
 - A local, **gitignored** reference clone of `malucard/kidfile` (unlicensed — do NOT
@@ -88,13 +100,30 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
 
 ## Next steps (in order)
 1. ~~Implement image pipeline~~ **DONE** (CPS, TIM2, ogdt, convert_images).
-2. Analyze `SLPS_251.92` with REA / Python to map `oscr*` dispatch table, label table
-   (`sc0101_*`), script blob locations, and text encoding (likely Shift-JIS).
-3. Define JSON IR (`{scene, commands:[{op,args}], text:[...]}`) and a Ren'Py mapper;
-   scaffold `game/` with `options.rpy`, `script/*.rpy`, external asset path config.
-4. Vertical slice: opening + first scene; verify text, images, voice sync, menus,
-   save/load. Document approximations in `docs/opcode-map.md`.
-5. Scale to full game with a coverage checker (every referenced asset exists).
+2. ~~Map the `scr_*` VM statically~~ **DONE (core)**. Opcode jump table at
+   `0x30a340`; per-opcode operand lengths verified; text records are 4-word
+   `(ptr, 0, 0, index)` tuples; blocks are 4 programs x 18 in `memories_sadr`.
+   `sc0101` = program 1 block 0 (`0x4d7c80`, file `0x4680`) and parses cleanly to
+   `0x6cec` (424 commands, 308 text records).
+3. ~~Backgrounds~~ **DONE**. `LOC_MMM_BG_R00` maps CG id -> `(offset, size)` into
+   `A000\A014.`; `tools/cg_extract.py` decodes all 342 images. `op 0x02` and
+   `op 0x2e` carry the CG id.
+4. ~~JSON IR + Ren'Py mapper~~ **DONE for text + backgrounds**. `decode_scripts.py`
+   emits `nodes`; `render_renpy.py` emits `scene`/dialogue/`pause` in order.
+5. ~~Choices/conditionals~~ **DONE**. `op 0x00/0x01/0x36/0x6f` are decoded and
+   rendered as Ren'Py `menu` blocks; program 1 contains 14 menus.
+6. ~~Full story decode~~ **DONE**. All 18 blocks of program 1 decode without
+   unknown opcodes; `tools/build_game.py` generates 18 scenes, 5,112 dialogue
+   lines (36,616 words), 14 menus, and merged character definitions. Gotos that
+   cross a block's string pool are handled by resuming at the next `op 0x08`.
+7. **Audio** (next big item): BGM is sequenced IECS (`sreV`/`daeH`/`uqeS` + VAB
+   sample bank), not streamed. Needs a PS2 IECS/SPU2 synthesiser to render to
+   WAV/OGG; voice is CDXA in `A980`.
+8. **Remaining script work**: character sprites (`oscrCharDisp`) and voice sync
+   are decoded but not rendered yet; the block-to-block story entry flow (which
+   block follows which) is not yet modelled.
+9. Add a coverage checker (every referenced CG/BGM/voice id exists) and document
+   approximations.
 
 ## Legal boundary
 - The ISO is a **ROM-hack of KID's copyrighted game**: KID/rightsholders own the
