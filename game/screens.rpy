@@ -8,8 +8,8 @@ define config.thumbnail_width = 160
 define config.thumbnail_height = 120
 
 init 999 python:
-    # Enter the save screen on right-click / Escape.
-    _game_menu_screen = "custom_save"
+    # Enter the pause menu on right-click / Escape.
+    _game_menu_screen = "custom_pause"
 
 image menu_bg = "assets/images/menu/menu_bg.png"
 
@@ -147,6 +147,26 @@ screen custom_load():
     use custom_file_slots("Load")
 
 
+screen custom_pause():
+    tag menu
+    add "menu_bg"
+    frame:
+        background "#000000cc"
+        xalign 0.5
+        yalign 0.5
+        xsize 340
+        ysize 320
+        padding (24, 18)
+        vbox:
+            spacing 8
+            text "Paused" style "menu_label"
+            textbutton "Resume" action Return() style "menu_button"
+            textbutton "Save" action ShowMenu("custom_save") style "menu_button"
+            textbutton "Load" action ShowMenu("custom_load") style "menu_button"
+            textbutton "Settings" action ShowMenu("preferences") style "menu_button"
+            textbutton "Main Menu" action MainMenu() style "menu_button"
+
+
 screen custom_file_slots(title):
     tag menu
     add "menu_bg"
@@ -155,7 +175,7 @@ screen custom_file_slots(title):
         xalign 0.5
         yalign 0.5
         xsize 600
-        ysize 420
+        ysize 460
         padding (16, 12)
         vbox:
             spacing 8
@@ -170,7 +190,7 @@ screen custom_file_slots(title):
                     button:
                         action FileAction(i)
                         vbox:
-                            add FileScreenshot(i) xysize (160, 120)
+                            add FileScreenshot(i) xysize (150, 96)
                             text FileTime(i, format="%m-%d %H:%M", empty="empty"):
                                 style "menu_button_text"
                                 size 12
