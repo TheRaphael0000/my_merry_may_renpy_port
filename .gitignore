@@ -1,0 +1,28 @@
+# The user-supplied disc image is never committed (public-release model).
+*.iso
+
+# Extracted, converted and generated copyrighted assets stay local.
+work/
+game/assets/
+game/cache/
+game/library/
+
+# Ren'Py generated outputs and diagnostics
+log.txt
+traceback.txt
+*.rpyc
+game/saves/
+game/script/sc*.rpy
+game/script/characters.rpy
+
+# Python / tooling byproducts
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Editor / OS noise
+.vscode/
+.DS_Store
+Thumbs.db
