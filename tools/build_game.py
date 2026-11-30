@@ -115,16 +115,32 @@ def main() -> None:
         return
 
     # Merge speakers from *every* decoded scene so multi-overlay builds keep
-    # characters defined only by another overlay.
+    # characters defined only by another overlay. Also build the chapter index.
+    chapters: list[tuple[str, str]] = []
     for path in sorted(scenes_dir.glob("*.json")):
         ir2 = json.loads(path.read_text(encoding="utf-8"))
+        first_text = ""
         for node in ir2.get("nodes", []):
             if node["kind"] != "text":
                 continue
             text = rr.tidy(rr.strip_ps2_markers(node.get("text") or ""))
+            if not first_text and text:
+                first_text = text
             name = rr.speaker_name(text)
             if name and name not in speakers:
                 speakers.append(name)
+        chapters.append((path.stem, first_text.replace('"', "'")[:70]))
+
+    # Chapter index used by the main-menu chapter select (testing aid).
+    chapter_lines = [
+        "# Generated chapter index for the main-menu chapter select.",
+        "define CHAPTERS = [",
+    ]
+    for scene_name, title in chapters:
+        chapter_lines.append(f"    ({scene_name!r}, {title!r}),")
+    chapter_lines.append("]")
+    chapter_lines.append("")
+    (script_dir / "chapters.rpy").write_text("\n".join(chapter_lines), encoding="utf-8")
 
     # merged character definitions
     used: dict[str, str] = {}

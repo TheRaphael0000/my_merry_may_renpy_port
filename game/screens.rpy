@@ -39,8 +39,33 @@ screen main_menu():
         vbox:
             spacing 6
             textbutton "New Game" action Start() style "menu_button"
+            textbutton "Chapter Select" action ShowMenu("chapter_select") style "menu_button"
             textbutton "Load" action ShowMenu("custom_load") style "menu_button"
             textbutton "Quit" action Quit(confirm=False) style "menu_button"
+
+
+screen chapter_select():
+    tag menu
+    add "menu_bg"
+    frame:
+        background "#000000cc"
+        xalign 0.5
+        yalign 0.5
+        xsize 620
+        ysize 440
+        padding (16, 12)
+        vbox:
+            spacing 6
+            text "Chapter Select" style "menu_label"
+            viewport:
+                ysize 350
+                scrollbars "vertical"
+                mousewheel True
+                vbox:
+                    spacing 2
+                    for label, title in CHAPTERS:
+                        textbutton f"{label}  {title}" action Start(label) style "menu_button"
+            textbutton "Return" action Return() style "menu_button"
 
 
 screen custom_save():
