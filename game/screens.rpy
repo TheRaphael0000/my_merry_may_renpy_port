@@ -57,14 +57,14 @@ screen chapter_select():
         vbox:
             spacing 6
             text "Chapter Select" style "menu_label"
-            viewport:
-                ysize 350
-                scrollbars "vertical"
+            vpgrid:
+                cols 1
+                ysize 340
                 mousewheel True
-                vbox:
-                    spacing 2
-                    for label, title in CHAPTERS:
-                        textbutton f"{label}  {title}" action Start(label) style "menu_button"
+                draggable True
+                spacing 2
+                for scene_label, title in CHAPTERS:
+                    textbutton f"{scene_label}  {title}" action Start(scene_label) style "menu_button"
             textbutton "Return" action Return() style "menu_button"
 
 

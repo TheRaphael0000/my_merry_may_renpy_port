@@ -129,7 +129,7 @@ def main() -> None:
             name = rr.speaker_name(text)
             if name and name not in speakers:
                 speakers.append(name)
-        chapters.append((path.stem, first_text.replace('"', "'")[:70]))
+        chapters.append((path.stem, first_text.replace('"', "'")[:50]))
 
     # Chapter index used by the main-menu chapter select (testing aid).
     chapter_lines = [
@@ -161,14 +161,17 @@ def main() -> None:
     voice_rpy = """# Generated: mouth flap driven by the voice channel.
 
 init python:
-    def mouth_flap(sprite):
-        path = "assets/images/characters/char_%04d_%d.png"
+    class MouthFlap(object):
+        def __init__(self, sprite):
+            self.sprite = sprite
 
-        def f(st, at):
+        def __call__(self, st, at):
             frame = 1 if (renpy.sound.is_playing("voice") and int(st * 12) % 2) else 0
-            return Image(path % (sprite, frame)), st + 0.08
+            path = "assets/images/characters/char_%04d_%d.png" % (self.sprite, frame)
+            return Image(path), st + 0.08
 
-        return DynamicDisplayable(f)
+    def mouth_flap(sprite):
+        return DynamicDisplayable(MouthFlap(sprite))
 """
     (script_dir / "voice.rpy").write_text(voice_rpy, encoding="utf-8")
 
