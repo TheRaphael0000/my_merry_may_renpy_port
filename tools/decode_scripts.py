@@ -153,6 +153,11 @@ def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
             "uv0": [operands[1] >> 16, operands[1] & 0xFFFF],
             "uv1": [operands[2] >> 16, operands[2] & 0xFFFF],
         }
+    if op == 0x4F:  # CgDsp: full-screen event CG from the same archive
+        return {
+            "bg_id": operands[0] & 0xFFFF,
+            "cg_mode": operands[2] if len(operands) > 2 else None,
+        }
     if op == 0x13:  # BgmPlay: id in high half, volume in low half
         return {
             "bgm_id": operands[0] >> 16,

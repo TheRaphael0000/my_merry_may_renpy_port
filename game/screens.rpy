@@ -201,11 +201,7 @@ screen custom_file_slots(title):
                             text FileTime(i, format="%m-%d %H:%M", empty="empty"):
                                 style "menu_button_text"
                                 size 12
-            hbox:
-                spacing 12
-                textbutton "Settings" action ShowMenu("preferences") style "menu_button"
-                textbutton "Main Menu" action MainMenu() style "menu_button"
-                textbutton "Return" action Return() style "menu_button"
+            textbutton "Back" action Return() style "menu_button"
 
 
 # Full-screen text mode (the original game hides the ADV window for narration).

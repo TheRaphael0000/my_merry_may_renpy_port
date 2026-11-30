@@ -243,6 +243,13 @@ def render(
                 lines.append(f"    scene {Path(entry['file']).stem} with fade")
             else:
                 lines.append(f"    # background cg {bg_id} not extracted")
+            # The engine frees the character images on every background/CG
+            # change (oscrBGFade/oscrCgDsp clear sdChrImg), so drop them here
+            # too; a later CharDisp command re-shows whoever is still present.
+            for cid in sorted(char_state):
+                lines.append(f"    hide char{cid}")
+            char_state.clear()
+            last_char_id = -1
         elif op == 0x13:
             lines.append(f"    # bgm {node.get('bgm_id')} (IECS, not rendered yet)")
         elif op == 0x3B and node.get("wait_frames"):
