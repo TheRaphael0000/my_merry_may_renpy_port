@@ -129,10 +129,10 @@ screen say(who, what):
         xalign 0.5
         yalign 1.0
         xsize 620
-        ysize 150
-        padding (16, 12)
+        yminimum 80
+        padding (16, 10)
         vbox:
-            spacing 4
+            spacing 2
             if who is not None:
                 text who id "who" style "menu_label"
             text what id "what" style "menu_button_text"
