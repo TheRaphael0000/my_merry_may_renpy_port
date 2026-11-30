@@ -52,10 +52,14 @@ def main() -> None:
     parser.add_argument("--overlay", type=Path, required=True)
     parser.add_argument("--elf", type=Path, required=True)
     parser.add_argument("--cg-manifest", type=Path)
+    parser.add_argument("--char-manifest", type=Path)
+    parser.add_argument("--voice-manifest", type=Path)
     parser.add_argument("--program", type=int, default=1)
     parser.add_argument("--blocks", default="0", help="e.g. 0-17 or 0,3,5")
     parser.add_argument("--game", type=Path, default=Path("game"))
     parser.add_argument("--scene-prefix", default="p")
+    parser.add_argument("--scenes-dir", type=Path, default=Path("work/scenes"))
+    parser.add_argument("--decode-only", action="store_true", help="write work/scenes JSON only")
     args = parser.parse_args()
 
     elf = ELF32(args.elf)
@@ -64,9 +68,17 @@ def main() -> None:
     manifest = None
     if args.cg_manifest and args.cg_manifest.exists():
         manifest = json.loads(args.cg_manifest.read_text(encoding="utf-8"))
+    char_manifest = None
+    if args.char_manifest and args.char_manifest.exists():
+        char_manifest = json.loads(args.char_manifest.read_text(encoding="utf-8"))
+    voice_manifest = None
+    if args.voice_manifest and args.voice_manifest.exists():
+        voice_manifest = json.loads(args.voice_manifest.read_text(encoding="utf-8"))
 
     script_dir = args.game / "script"
     script_dir.mkdir(parents=True, exist_ok=True)
+    scenes_dir = args.scenes_dir
+    scenes_dir.mkdir(parents=True, exist_ok=True)
 
     speakers: list[str] = []
     written: list[str] = []
@@ -81,15 +93,32 @@ def main() -> None:
             scene=scene_name,
             source=str(args.overlay),
         )
-        (Path("work") / "scenes").mkdir(parents=True, exist_ok=True)
-        (Path("work") / "scenes" / f"{scene_name}.json").write_text(
+        (scenes_dir / f"{scene_name}.json").write_text(
             json.dumps(ir, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
+        # Resolve SetScript targets inside this program to the matching scene label.
+        for node in ir["nodes"]:
+            if node["kind"] == "command" and node["op"] == 0x06:
+                target = node["operands"][1]
+                if target in blocks:
+                    b2 = blocks.index(target)
+                    node["target_label"] = f"{args.scene_prefix}{args.program}b{b2:02d}"
         out = script_dir / f"sc_{scene_name}.rpy"
-        out.write_text(rr.render(ir, scene_name, manifest), encoding="utf-8")
+        if not args.decode_only:
+            out.write_text(
+                rr.render(ir, scene_name, manifest, char_manifest, voice_manifest), encoding="utf-8"
+            )
         written.append(scene_name)
 
-        for node in ir["nodes"]:
+    if args.decode_only:
+        print(f"decoded {len(written)} scenes to work/scenes")
+        return
+
+    # Merge speakers from *every* decoded scene so multi-overlay builds keep
+    # characters defined only by another overlay.
+    for path in sorted(scenes_dir.glob("*.json")):
+        ir2 = json.loads(path.read_text(encoding="utf-8"))
+        for node in ir2.get("nodes", []):
             if node["kind"] != "text":
                 continue
             text = rr.tidy(rr.strip_ps2_markers(node.get("text") or ""))
@@ -110,8 +139,22 @@ def main() -> None:
 
     if manifest is not None:
         (script_dir / "images.rpy").write_text(
-            rr.render_images(manifest, "assets/images/cg"), encoding="utf-8"
+            rr.render_images(manifest, "assets/images/cg", char_manifest), encoding="utf-8"
         )
+
+    voice_rpy = """# Generated: mouth flap driven by the voice channel.
+
+init python:
+    def mouth_flap(sprite):
+        path = "assets/images/characters/char_%04d_%d.png"
+
+        def f(st, at):
+            frame = 1 if (renpy.sound.is_playing("voice") and int(st * 12) % 2) else 0
+            return Image(path % (sprite, frame)), st + 0.08
+
+        return DynamicDisplayable(f)
+"""
+    (script_dir / "voice.rpy").write_text(voice_rpy, encoding="utf-8")
 
     print(f"built {len(written)} scenes: {', '.join(written)}")
     print(f"characters: {', '.join(speakers)}")

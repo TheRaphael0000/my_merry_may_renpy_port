@@ -26,15 +26,19 @@ reflect the hack's modifications; do not assume stock KID behavior.
 ## Environment
 - Windows, PowerShell. `&&` is invalid in this PowerShell; use `;` or separate commands.
 - Python 3.13 (`python`, not `py`), Pillow installed via `python -m pip install --user Pillow`.
-- `git` 2.35.1, 7-Zip at `C:\Program Files\7-Zip\7z.exe`, ffmpeg at
-  `C:\Program Files\ffmpeg-7.1.1-full_build\bin\ffmpeg.exe`.
-- Rust/cargo available (`C:\Users\Rapha\.cargo\bin`), MSVC `cl.exe`, dotnet.
-- Working dir: `G:\emulations\games\ps2\my_merry_may_recomp`.
+- `git`, `7z`, `ffmpeg` and `ffprobe` on `PATH`.
+- Rust/cargo, MSVC `cl.exe`, and `dotnet` on `PATH`.
+- Working dir: this repository (the session's current directory).
 
 ## ISO facts (read-only analysis)
 - `MyMerryMay_EN.iso` = 1,742,536,704 bytes; volume `MY_MERRY_MAY`; boot
   `SYSTEM.CNF` → `cdrom0:\SLPS_251.92;1`, `VER=1.03`, `VMODE=NTSC`.
 - 547 files / 22 folders. `SLPS_251.92` is a MIPS ELF **with debug symbols**.
+- **The game opens in `OLM\O0`, not `O1`.** `prog_read(n)` loads
+  `cdrom0:\OLM\O%x.;1`; programme 0 = `O0` (dorm prologue, first line
+  "This student dorm, carved out of part of the hill behind the school, ...",
+  block 0 at `0x4d9300` / file `0x5d00`). Programme 1 = `O1` is the later main
+  story (`sc0101`, `0x4d7c80` / file `0x4680`).
 - `SLPS_251.92` contains ~130 `oscr*` opcode-handler symbols
   (`oscrBgDisp`, `oscrCharDisp`, `oscrVoPly`, `oscrSoundBgmPlay`, `oscrSentakuWrite`,
   `oscrIfZero`, ...) and tens of thousands of `sc0101_xxxx` labels — key to decoding
@@ -75,6 +79,9 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
   cleaner glyphs. TIM2 indexed8 and `ogdt` indexed8 match the oracle exactly.
 
 ## Existing code in repo
+- `build.py` — one-shot build: extracts the minimum from the user's ISO, runs
+  every converter, generates the scenes and copies assets into `game/`.
+  (`--reuse-assets`, `--skip-voices`, `--programs`, `--lint`, `--run`.)
 - `tools/iso9660.py` — minimal read-only ISO9660 parser (direct extent reads, no 7-Zip).
 - `tools/iso_inventory.py` — writes `docs/inventory.csv` with kind/detail/head_hex.
 - `tools/iso_extract.py` — `--iso --out [--prefix ...] [--name ...] [--max-size N]`.
@@ -91,6 +98,14 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
   4-word text records, block boundaries); emits the JSON IR.
 - `tools/render_renpy.py` — walks IR `nodes` and emits Ren'Py scenes with
   backgrounds, fades, dialogue and waits.
+- `tools/sprite_extract.py` — slices body (`stand_brc` -> `A018`) and mouth
+  (`LOC_KUTI_R00` -> `A01A`) frames for the sprite ids the story uses.
+- `tools/sprite_compose.py` — overlays mouth frames at `(248,224)` and writes
+  `char_NNNN_0/1.png`.
+- `tools/voice_extract.py` — decodes CD-XA ADPCM voices from `A980`..`A983`
+  (22050 Hz) to OGG/WAV.
+- `tools/build_game.py` — decodes/renders all story blocks, merges characters,
+  generates images, and writes the mouth-flap helper.
 - `.gitignore`, `LICENSE` (MIT for our code only), `README.md`, `AGENTS.md` scaffolded.
 - `docs/inventory.csv` generated; `docs/image-formats.md` documents the codecs.
 - A local, **gitignored** reference clone of `malucard/kidfile` (unlicensed — do NOT
@@ -119,11 +134,26 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
 7. **Audio** (next big item): BGM is sequenced IECS (`sreV`/`daeH`/`uqeS` + VAB
    sample bank), not streamed. Needs a PS2 IECS/SPU2 synthesiser to render to
    WAV/OGG; voice is CDXA in `A980`.
-8. **Remaining script work**: character sprites (`oscrCharDisp`) and voice sync
-   are decoded but not rendered yet; the block-to-block story entry flow (which
-   block follows which) is not yet modelled.
-9. Add a coverage checker (every referenced CG/BGM/voice id exists) and document
-   approximations.
+8. ~~Character sprites~~ **DONE (extraction + display)**. `op 0x04/0x05` carry a
+   global sprite index resolved through `stand_brc` (body -> `A018`) and
+   `LOC_KUTI_R00` (mouth -> `A01A`); `tools/sprite_extract.py` +
+   `tools/sprite_compose.py` produce `char_NNNN_0/1.png`.  The mouth offset is
+   **computed per sprite** (it varies by character/pose), not fixed.  Rendered
+   as `show expression "char_NNNN_0" as char<id>`, with positions from
+   `ChrPos0`/`ChrPos0Auto`.
+9. ~~Voice lines~~ **DONE (extraction + playback)**. `op 0x0d operand[1]` is the
+   voice id; `CDXA_Play2` -> `TBL_A980` -> `A980`..`A983`.  The 0x20-byte voice
+   header's first u32 is the SPU2 pitch `0x0eb3` (= 44100 Hz on the 48 kHz
+   base).  Blocks are **2 header bytes + 14 data bytes** (28 samples); treating
+   them as 1 header + 15 data shifts the nibble stream and adds artifacts.
+   `tools/voice_extract.py` writes OGG/WAV; the renderer emits `voice` and a
+   `mouth_flap()` displayable that animates the mouth while the voice plays.
+10. ~~Simple custom load/save menu~~ **DONE**. `game/screens.rpy` provides a
+    title screen and a save/load grid using `A000\A013` as the backdrop and
+    Ren'Py's `FileAction` / `FileScreenshot`; `_game_menu_screen` opens it on
+    right-click.
+11. **Remaining**: character scaling/`ChrDspw` variants, lip-sync timing from
+    `LOC_RSYNC_R00` (currently a fixed ~12 Hz flap), and the IECS BGM synthesiser.
 
 ## Legal boundary
 - The ISO is a **ROM-hack of KID's copyrighted game**: KID/rightsholders own the

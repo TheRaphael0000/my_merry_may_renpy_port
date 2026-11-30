@@ -7,9 +7,9 @@ port of *that hacked build*, driven by data extracted from the user's disc.
 
 ## Scope
 
-Core gameplay only: backgrounds, script, choices/branching and scene flow.
-The original title/save/config/gallery menus are **out of scope**; Ren'Py's
-built-in equivalents are used instead.
+Core gameplay plus simple menus: backgrounds, script, choices/branching, scene
+flow, character sprites, voicelines, and a **simple custom load/save menu** using
+ISO assets. The original game's complex menus are not recreated.
 
 ## Legal / distribution model
 
@@ -22,13 +22,17 @@ game; the tools extract and convert assets locally.
 
 - [x] ISO inventory and format identification
 - [x] Image decoders (CPS + TIM2 / ogdt) and PNG converter
-- [x] Background CG extraction (`LOC_MMM_BG_R00` -> packed `A000\A014.` -> PNG)
-- [x] Script VM decoding: operand lengths, text records, labels, gotos and choices
-- [x] Full story script: all 18 blocks of program 1 (5,112 dialogue lines,
-      36,616 words, 14 menus)
-- [x] Ren'Py scene generator (backgrounds, menus, labels/jumps, waits, fades)
-- [ ] Audio: sequenced IECS BGM needs a synthesiser; voice/CDXA not yet converted
-- [ ] Character sprite rendering and voice sync
+- [x] Background CG extraction (`LOC_MMM_BG_R00` -> `A000\A014.` -> PNG)
+- [x] Script VM decoding: operands, text records, labels, gotos, choices
+- [x] Opening (`O0`) + main story (`O1`): 36 blocks, 9,539 dialogue lines,
+      73,294 words, 25 menus
+- [x] Character sprites (`stand_brc` -> `A018`, `LOC_KUTI_R00` -> `A01A`) with
+      per-sprite mouth alignment
+- [x] Voice lines (CD-XA ADPCM in `A980` -> OGG, 44.1 kHz) with mouth flap
+- [x] Simple custom load/save menu using ISO assets
+- [ ] IECS BGM synthesis (sequenced audio)
+- [ ] Lip-sync from `LOC_RSYNC_R00` (currently a fixed flap)
+- [ ] Story flow between overlays / remaining `O2`-`O7` scenes
 
 ## Layout
 
@@ -42,30 +46,22 @@ work/     Extracted disc contents (gitignored)
 ## Quick start
 
 Python 3.13 (`python`, not `py`; `&&` is invalid on this PowerShell). Use the
-Ren'Py **8.6.2** SDK; do not use the bundled `work/renpy-sdk` (it is Ren'Py
-7.4.11 and cannot analyze this project).
+Ren'Py **8.6.2** SDK; do not use the bundled `work/renpy-sdk` (Ren'Py 7.4.11).
+External tools: `ffmpeg` must be on `PATH` (voice OGG encoding).
 
 ```powershell
-# 1. extract disc contents (read-only ISO9660)
-python tools\iso_extract.py --iso MyMerryMay_EN.iso --out work\iso
+# build everything (minimum extraction, asset decode, scene generation, copy)
+python build.py --iso MyMerryMay_EN.iso
 
-# 2. slice + decode the packed background archive (uses the CG table in the ELF)
-python tools\cg_extract.py --iso MyMerryMay_EN.iso --elf work\iso\SLPS_251.92 --out work\converted\cg
-
-# 3. build the story scenes (program 1 = story; blocks 0-17 = scene entry points)
-python tools\build_game.py --overlay work\iso\OLM\O1 --elf work\iso\SLPS_251.92 --cg-manifest work\converted\cg\manifest.json --program 1 --blocks 0-17 --game game
-
-# 4. copy generated images into the (gitignored) game assets
-New-Item -ItemType Directory -Force game\assets\images\cg | Out-Null
-Copy-Item work\converted\cg\*.png game\assets\images\cg\
-
-# 5. check + run with the Ren'Py 8.6.2 SDK
-<renpy-8.6.2-sdk>\renpy.exe game lint
-<renpy-8.6.2-sdk>\renpy.exe game
+# optional: run Ren'Py lint or launch, reusing the built assets
+python build.py --iso MyMerryMay_EN.iso --reuse-assets --lint --renpy <path-to-renpy.exe>
+python build.py --iso MyMerryMay_EN.iso --reuse-assets --run  --renpy <path-to-renpy.exe>
 ```
 
-`game/script.rpy` jumps to `p1b00` (block 0 of program 1). Every other block is
-generated as its own label and is reachable through the script's own menus and
-gotos.
+`build.py` defaults to programmes `0,1` (`O0` opening + `O1` story); use
+`--programs 0,1,2` to build more, `--skip-voices` to omit voices, and
+`--reuse-assets` to skip re-extraction on iterative builds. The individual
+converters under `tools/` remain available for debugging.
 
-See `docs/` for the reverse-engineering notes that justify each conversion.
+`game/script.rpy` jumps to `o0p0b00` (the real opening in `OLM\O0`). See `docs/`
+for the reverse-engineering notes behind each conversion.

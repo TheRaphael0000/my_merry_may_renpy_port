@@ -162,6 +162,13 @@ Program 1 block 1 starts at `0x4DD2E0` (file `0x9CE0`), which is exactly where
 scene 0101's block ends.  The block's command area ends around `0x6CEC`; the
 remaining bytes are the block's string pool.
 
+The **actual opening** is a different overlay: `OLM\O0`, program 0 block 0
+(`0x4D9300`, file `0x5D00`; block 1 at `0x4E5BD0`).  Its first line is
+"This student dorm, carved out of part of the hill behind the school, ...".
+Programme 0's 18 blocks all fit inside `O0`; `prog_read` builds the filename
+`cdrom0:\OLM\O%x.;1` from the programme number, so programme 0 -> `O0`,
+programme 1 -> `O1`, etc.  The port starts at `o0p0b00`.
+
 ## Control flow: labels, gotos, choices
 
 Branching uses explicit labels rather than per-opcode jump tables:
@@ -197,6 +204,18 @@ op 0x08  4                  # merge label
 
 All 18 blocks of program 1 (the story script) decode without unknown opcodes
 with the length table above; blocks 0, 3, 4, 6, 7, 8, 9 and 14 contain choices.
+
+## Text modes (ADV / NVL)
+
+`op 0x33` (`sdWndDisp`) toggles the message window:
+
+* `operand[0] == 0` -- hide the ADV window, i.e. **NVL** full-screen text;
+* `operand[0] == 1` -- show the ADV window again.
+
+The opening (`O0` program 0 block 0) uses NVL for the dorm prologue, then
+switches back to ADV.  NVL lines carry `\FS`/`\FE` font markers (36 lines in the
+prologue).  `tools/render_renpy.py` tracks the mode and emits `nvl clear` +
+`nvl_narrator` for NVL lines; `game/screens.rpy` provides the `nvl` screen.
 
 ## Background pipeline (verified)
 
@@ -236,6 +255,61 @@ Each track is three IECS files: a small `sreV`/`daeH` header, a medium
 not streamed, so Ren'Py cannot play it directly; rendering it requires a PS2
 IECS/SPU2 synthesiser.  BGM commands are currently emitted as comments.
 Scene 0101 uses BGM ids 20, 11, 7, 12.
+
+## Character sprites (verified)
+
+`op 0x04` (`oscrCharDisp`, on) / `op 0x05` (off) carry:
+
+* `operand[0] & 0xffff` -- character slot id (0..3; bit 31 is a flag);
+* `operand[1] & 0xffff` -- global **sprite index** (0..3037).
+
+Two 3038-entry tables of `(offset, size)` map the sprite index:
+
+| Table | Address | Archive | Contents |
+|---|---|---|---|
+| `stand_brc` | `0x2d4710` | `A000\A018.` (197,671,072 bytes) | body / base art, 512x512 |
+| `LOC_KUTI_R00` | `0x2da620` | `A000\A01A.` (19,479,243 bytes) | mouth frames, 128x64 |
+
+The archive sizes match the table extents exactly.  `tools/sprite_extract.py`
+decodes both, and `tools/sprite_compose.py` **computes the mouth offset per
+sprite** by masked template matching (frame 0 is the closed mouth baked into the
+body), then overlays each 64x64 mouth frame and writes `char_NNNN_0/1.png`.  The
+offset is *not* constant: it varies by character/pose, e.g. `(248, 224)` for
+sprites 0-20 but `(232, 248)`, `(176, 328)` and `(256, 136)` for others.
+
+Positions are separate commands:
+
+* `op 0x38` (`ChrPos0Auto`) `[x_fixed, speed, char_id]` -- `x` is 16.16 fixed
+  point, high 16 bits are the screen-centre x in pixels (320 = centre);
+* `op 0x3f` (`ChrPos0`) `[char_id, x]` -- instant position;
+* `op 0x3d` (`ChrSclAuto`) `[char_id, scale, speed]` -- scale is 8.8 fixed point
+  (`0x01000100` = 1.0).
+
+The engine draws the 512x512 body at `(x_center - 256, 0)`; the mouth patch is
+part of the body image, so the port composites it directly.
+
+## Voice lines (verified)
+
+`op 0x0d` (`oscrXA`) passes `operand[1]` straight to `CDXA_Play2` and also uses
+it to index `LOC_RSYNC_R00` (`0x2e0510`, 11108 entries) for lip-sync data.
+
+`CDXA_Play2(voice_id)`:
+
+* `group = voice_id >> 16` selects one of `A980\A980.` .. `A980\A983.`;
+* `index = voice_id & 0xffff` indexes the offset table in `TBL_A980`
+  (`0x2d0c20`, 16 bytes per group);
+* the table value is a **2048-byte sector offset** into the packed file.
+
+Each voice starts with a 0x20-byte header: a SPU2 pitch value `0x0eb3`
+(= 44100 Hz against the 48000 Hz SPU2 base), then the length in sectors.  After
+it come continuous **PS2 SPU2 ADPCM** blocks: 2 header bytes (shift/filter,
+then a flags byte that is always 0) + 14 data bytes = 28 samples.  (Treating
+the block as 1 header + 15 data bytes shifts the nibble stream and adds
+per-frame artifacts.)  `tools/voice_extract.py` decodes them at **44100 Hz
+mono** and writes OGG/WAV.
+
+`voice_id` values `0x2b64`/`0x2b65`/`0x2b66` are "no voice" markers and are
+excluded.  The story uses 1,822 distinct voices out of 1,823 ids.
 
 ## Conditional tables
 

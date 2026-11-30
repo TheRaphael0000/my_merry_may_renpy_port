@@ -118,12 +118,34 @@ def resolve_pointer(data: bytes, word: int) -> str | None:
 
 def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
     """Best-effort typed view of a command's operands (core gameplay only)."""
+    def s16(v: int) -> int:
+        v &= 0xFFFF
+        return v - 0x10000 if v & 0x8000 else v
+
     if op in (0x02, 0x03):  # BgFadeOn/BgFadeOff: cg id in operand[1]
         return {
             "bg_id": operands[1] & 0xFFFF,
             "fade": operands[0],
             "mode": operands[2] if len(operands) > 2 else None,
         }
+    if op in (0x04, 0x05):  # CharDispOn/Off
+        return {
+            "char_id": operands[0] & 0xFFFF,
+            "char_flags": operands[0] >> 16,
+            "sprite": operands[1] & 0xFFFF,
+        }
+    if op == 0x38:  # ChrPos0Auto: x is 16.16 fixed point, speed in frames
+        return {
+            "x_center": s16(operands[0] >> 16),
+            "speed": operands[1],
+            "char_id": operands[2],
+        }
+    if op == 0x3F:  # ChrPos0: instant position
+        return {"char_id": operands[0], "x_center": s16(operands[1])}
+    if op == 0x3D:  # ChrSclAuto
+        return {"char_id": operands[0], "scale": operands[1], "speed": operands[2]}
+    if op == 0x40:  # ChrDspw
+        return {"sprite": operands[1] & 0xFFFF, "mode": operands[0]}
     if op == 0x2E:  # BgDispEx: cg id + two UV rectangles
         return {
             "bg_id": operands[0] & 0xFFFF,
@@ -137,7 +159,11 @@ def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
             "volume": operands[0] & 0xFFFF,
         }
     if op == 0x0D:  # XA: text/voice sync setup
-        return {"xa_channel": operands[0], "rsync_index": operands[1]}
+        return {
+            "xa_channel": operands[0],
+            "voice_id": operands[1],
+            "rsync_index": operands[1],
+        }
     if op == 0x00:  # SentakuWrite: slot (1-based) + choice text pointer
         return {"choice_slot": operands[0], "text_pointer": operands[1]}
     if op == 0x01:  # SentakuDisp: packed selected/count

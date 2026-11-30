@@ -21,10 +21,13 @@ import json
 import re
 from pathlib import Path
 
-PS2_MARKERS_RE = re.compile(r"\\k\\p|\\k|\\p")
+PS2_MARKERS_RE = re.compile(r"\\(?:FS|FE|LC|RC|O|o|k|p|d|n|t\d+|\d{2})")
 
 
 def strip_ps2_markers(text: str) -> str:
+    # `\n` is a real line break; the whitelisted codes are renderer controls
+    # (\FS/\FE font, \LC/\RC colour, \O outline, \k/\p wait/page, \tNN timing).
+    text = text.replace("\\n", "\n")
     text = PS2_MARKERS_RE.sub("", text)
     text = text.strip("\x00")
     return text.strip()
@@ -48,7 +51,7 @@ def speaker_name(raw: str) -> str | None:
     name, rest = raw.split(":", 1)
     name = name.strip()
     # Reject sentence-like prefixes such as `Ever since... rule between us: "..."`.
-    if not name or len(name) > 24 or name.count(" ") > 2:
+    if not name or len(name) > 24 or name.count(" ") > 1:
         return None
     if not re.fullmatch(r"[A-Za-z0-9 .?!'\-]+", name):
         return None
@@ -70,10 +73,23 @@ def ident(name: str, used: dict[str, str]) -> str:
     return safe
 
 
-def render(scene: dict, label: str, cg_manifest: dict[str, dict] | None) -> str:
+def render(
+    scene: dict,
+    label: str,
+    cg_manifest: dict[str, dict] | None,
+    char_manifest: dict[str, dict] | None = None,
+    voice_manifest: dict[str, dict] | None = None,
+) -> str:
     manifest = cg_manifest or {}
+    char_available = set((char_manifest or {}).keys())
+    voice_available = set((voice_manifest or {}).keys())
     used: dict[str, str] = {}
     nodes = scene.get("nodes", [])
+    char_pos: dict[int, int] = {}
+    char_state: dict[int, int] = {}
+    last_char_id = -1
+    pending_voice: int | None = None
+    nvl_mode = False
     defined_labels = {
         n["label_id"] for n in nodes if n["kind"] == "command" and n["op"] == 0x08
     }
@@ -94,16 +110,28 @@ def render(scene: dict, label: str, cg_manifest: dict[str, dict] | None) -> str:
         node = nodes[i]
 
         if node["kind"] == "text":
+            if pending_voice is not None:
+                lines.append(f'    voice "assets/voice/v{pending_voice:05d}.ogg"')
+                if last_char_id in char_state:
+                    sprite = char_state[last_char_id]
+                    x = char_pos.get(last_char_id, 320) - 256
+                    lines.append(f"    show expression mouth_flap({sprite}) as char{last_char_id}:")
+                    lines.append(f"        xpos {x}")
+                    lines.append("        ypos 0")
+                pending_voice = None
             text = tidy(strip_ps2_markers(node.get("text") or ""))
             if text:
-                name = speaker_name(text)
-                if name is None:
-                    lines.append(f'    narrator "{renpy_escape(text)}"')
+                if nvl_mode:
+                    lines.append(f'    nvl_narrator "{renpy_escape(text)}"')
                 else:
-                    body = text.split(":", 1)[1].strip()
-                    if len(body) >= 2 and body[0] == '"' and body[-1] == '"':
-                        body = body[1:-1].strip()
-                    lines.append(f'    {ident(name, used)} "{renpy_escape(body)}"')
+                    name = speaker_name(text)
+                    if name is None:
+                        lines.append(f'    narrator "{renpy_escape(text)}"')
+                    else:
+                        body = text.split(":", 1)[1].strip()
+                        if len(body) >= 2 and body[0] == '"' and body[-1] == '"':
+                            body = body[1:-1].strip()
+                        lines.append(f'    {ident(name, used)} "{renpy_escape(body)}"')
             i += 1
             continue
 
@@ -112,6 +140,17 @@ def render(scene: dict, label: str, cg_manifest: dict[str, dict] | None) -> str:
         if op == 0x08:  # label definition
             lines.append("")
             lines.append(f"label {L(node['label_id'])}:")
+            i += 1
+            continue
+
+        if op == 0x33:  # sdWndDisp: 0 hides the ADV window (NVL), 1 restores it
+            hide = node["operands"][0] == 0
+            if hide and not nvl_mode:
+                lines.append("    nvl clear")
+                nvl_mode = True
+            elif not hide and nvl_mode:
+                lines.append("    nvl clear")
+                nvl_mode = False
             i += 1
             continue
 
@@ -157,6 +196,46 @@ def render(scene: dict, label: str, cg_manifest: dict[str, dict] | None) -> str:
             i += 1
             continue
 
+        if op == 0x0D:  # voice + text
+            vid = node.get("voice_id")
+            if vid is not None and str(vid) in voice_available:
+                pending_voice = vid
+            i += 1
+            continue
+
+        if op in (0x38, 0x3F):  # character position
+            char_pos[node["char_id"]] = node["x_center"]
+            i += 1
+            continue
+
+        if op == 0x04:  # show / update character expression
+            sprite = node.get("sprite")
+            char_id = node.get("char_id", -1)
+            if sprite is not None and str(sprite) in char_available:
+                last_char_id = char_id
+                if char_state.get(char_id) != sprite:
+                    x = char_pos.get(char_id, 320) - 256
+                    lines.append(f'    show expression "char_{sprite:04d}_0" as char{char_id}:')
+                    lines.append(f"        xpos {x}")
+                    lines.append("        ypos 0")
+                    char_state[char_id] = sprite
+            else:
+                lines.append(f"    # character sprite {sprite} not extracted")
+            i += 1
+            continue
+
+        if op == 0x05:  # hide character
+            char_id = node.get("char_id", -1)
+            if char_state.pop(char_id, None) is not None:
+                lines.append(f"    hide char{char_id}")
+            i += 1
+            continue
+
+        if op == 0x40:
+            lines.append(f"    # ChrDspw sprite {node.get('sprite')}")
+            i += 1
+            continue
+
         bg_id = node.get("bg_id")
         if bg_id is not None:
             entry = manifest.get(str(bg_id))
@@ -169,8 +248,14 @@ def render(scene: dict, label: str, cg_manifest: dict[str, dict] | None) -> str:
         elif op == 0x3B and node.get("wait_frames"):
             lines.append(f"    pause {node['wait_frames'] / 60.0:.2f}")
         elif op == 0x06:
-            lines.append(f"    # set script prog={node['operands'][0]} addr=0x{node['operands'][1]:08x}")
-            lines.append("    return")
+            target = node.get("target_label")
+            if target:
+                lines.append(f"    jump {target}")
+            else:
+                lines.append(
+                    f"    # set script prog={node['operands'][0]} addr=0x{node['operands'][1]:08x}"
+                )
+                lines.append("    return")
         elif op == 0x61:  # end of script
             lines.append("    return")
         i += 1
@@ -201,13 +286,24 @@ def render_characters(scene: dict) -> str:
     return "\n".join(lines)
 
 
-def render_images(cg_manifest: dict[str, dict], cg_subdir: str) -> str:
+def render_images(
+    cg_manifest: dict[str, dict],
+    cg_subdir: str,
+    char_manifest: dict[str, dict] | None = None,
+    char_subdir: str = "assets/images/characters",
+) -> str:
     lines = ["# Generated image definitions (assets are not committed).", ""]
     for cg_id in sorted(cg_manifest, key=lambda k: int(k)):
         entry = cg_manifest[cg_id]
         stem = Path(entry["file"]).stem
         rel = f"{cg_subdir}/{entry['file']}".replace("\\", "/")
         lines.append(f'image {stem} = "{rel}"')
+    if char_manifest:
+        for idx in sorted(char_manifest, key=lambda k: int(k)):
+            for frame in char_manifest[idx]["frames"]:
+                stem = Path(frame).stem
+                rel = f"{char_subdir}/{frame}".replace("\\", "/")
+                lines.append(f'image {stem} = "{rel}"')
     lines.append("")
     return "\n".join(lines)
 
@@ -219,23 +315,35 @@ def main() -> None:
     parser.add_argument("--out", type=Path, required=True, help="output .rpy path")
     parser.add_argument("--characters-out", type=Path, help="optional characters .rpy path")
     parser.add_argument("--cg-manifest", type=Path, help="manifest from tools/cg_extract.py")
+    parser.add_argument("--char-manifest", type=Path, help="manifest from tools/sprite_compose.py")
+    parser.add_argument("--voice-manifest", type=Path, help="manifest from tools/voice_extract.py")
     parser.add_argument("--images-out", type=Path, help="optional images .rpy path")
     parser.add_argument("--cg-subdir", default="assets/images/cg", help="image path prefix in game/")
+    parser.add_argument("--char-subdir", default="assets/images/characters", help="character path prefix in game/")
     args = parser.parse_args()
 
     scene = json.loads(args.scene.read_text(encoding="utf-8"))
     manifest = None
     if args.cg_manifest and args.cg_manifest.exists():
         manifest = json.loads(args.cg_manifest.read_text(encoding="utf-8"))
+    char_manifest = None
+    if args.char_manifest and args.char_manifest.exists():
+        char_manifest = json.loads(args.char_manifest.read_text(encoding="utf-8"))
+    voice_manifest = None
+    if args.voice_manifest and args.voice_manifest.exists():
+        voice_manifest = json.loads(args.voice_manifest.read_text(encoding="utf-8"))
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(render(scene, args.label, manifest), encoding="utf-8")
+    args.out.write_text(render(scene, args.label, manifest, char_manifest, voice_manifest), encoding="utf-8")
     if args.characters_out:
         args.characters_out.parent.mkdir(parents=True, exist_ok=True)
         args.characters_out.write_text(render_characters(scene), encoding="utf-8")
     if args.images_out and manifest is not None:
         args.images_out.parent.mkdir(parents=True, exist_ok=True)
-        args.images_out.write_text(render_images(manifest, args.cg_subdir), encoding="utf-8")
+        args.images_out.write_text(
+            render_images(manifest, args.cg_subdir, char_manifest, args.char_subdir),
+            encoding="utf-8",
+        )
     print(f"wrote {args.out}")
 
 

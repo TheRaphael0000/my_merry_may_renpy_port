@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""One-shot build for the My Merry May Ren'Py port.
+
+Extracts the minimum data from the user's ISO, decodes backgrounds, character
+sprites, voices and menu art, generates the Ren'Py scenes, and copies the
+generated assets into ``game/``.
+
+Examples:
+    python build.py --iso MyMerryMay_EN.iso
+    python build.py --iso MyMerryMay_EN.iso --run --renpy renpy
+    python build.py --iso MyMerryMay_EN.iso --programs 0,1,2
+
+Requires Python 3.13, Pillow, and ``ffmpeg`` on PATH (for OGG voice encoding).
+The Ren'Py SDK is only needed for ``--run``/``--lint``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+TOOLS = ROOT / "tools"
+sys.path.insert(0, str(TOOLS))
+
+from iso9660 import ISO9660  # noqa: E402
+from cg_extract import decode_entry  # noqa: E402
+
+# Programme 0 is the O0 prologue; its scene labels are named o0p0bNN.
+PROGRAM_PREFIX = {0: "o0p"}
+
+
+def run_script(*args: object) -> None:
+    """Run a Python tool with the current interpreter."""
+    cmd = [sys.executable, *map(str, args)]
+    print("+", " ".join(str(a) for a in args))
+    subprocess.run(cmd, check=True, cwd=ROOT)
+
+
+def run_exe(exe: Path | str, *args: object) -> None:
+    cmd = [str(exe), *map(str, args)]
+    print("+", " ".join(cmd))
+    subprocess.run(cmd, check=True, cwd=ROOT)
+
+
+def extract_files(iso_path: Path, out_dir: Path, names: list[str]) -> None:
+    with ISO9660(iso_path) as iso:
+        entries = {e.path.upper(): e for e in iso.list_files()}
+        for name in names:
+            entry = entries.get(name.upper())
+            if entry is None:
+                raise SystemExit(f"not found on ISO: {name}")
+            dest = out_dir / name.rstrip(".").replace("\\", "/")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(iso.read_file(entry))
+            print(f"extracted {name} ({entry.size:,} bytes)")
+
+
+def extract_menu_backdrop(iso_path: Path, out_png: Path) -> None:
+    """Decode A000\\A013 (the engine's menu art) to the game's menu backdrop."""
+    with ISO9660(iso_path) as iso:
+        entries = {e.path.upper(): e for e in iso.list_files()}
+        entry = entries.get("A000\\A013.")
+        if entry is None:
+            print("menu backdrop A000\\A013. not found; skipping")
+            return
+        blob = iso.read_file(entry)
+    frames = decode_entry(blob)
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    frames[0].save(out_png)
+    print(f"menu backdrop -> {out_png}")
+
+
+def copy_assets(src: Path, dst: Path, pattern: str) -> int:
+    dst.mkdir(parents=True, exist_ok=True)
+    files = sorted(src.glob(pattern))
+    for path in files:
+        shutil.copy2(path, dst / path.name)
+    print(f"copied {len(files)} {pattern} -> {dst}")
+    return len(files)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--iso", type=Path, required=True, help="path to the user's ISO")
+    parser.add_argument("--game", type=Path, default=ROOT / "game", help="Ren'Py project directory")
+    parser.add_argument("--work", type=Path, default=ROOT / "work", help="scratch/output directory")
+    parser.add_argument("--programs", default="0,1", help="programme numbers to build (default 0,1 = O0,O1)")
+    parser.add_argument("--skip-voices", action="store_true", help="skip voice extraction")
+    parser.add_argument("--reuse-assets", action="store_true", help="skip extraction if manifests already exist")
+    parser.add_argument("--renpy", type=Path, help="Ren'Py executable (for --run/--lint)")
+    parser.add_argument("--lint", action="store_true", help="run Ren'Py lint after building")
+    parser.add_argument("--run", action="store_true", help="launch the game after building")
+    args = parser.parse_args()
+
+    iso = args.iso.resolve()
+    if not iso.is_file():
+        raise SystemExit(f"ISO not found: {iso}")
+    game = args.game.resolve()
+    work = args.work.resolve()
+    scenes_dir = work / "scenes"
+    elf_dir = work / "iso"
+    elf = elf_dir / "SLPS_251.92"
+    programs = [p.strip() for p in args.programs.split(",") if p.strip()]
+    if not programs:
+        raise SystemExit("--programs is empty")
+
+    # 1. minimum extraction: ELF tables + script overlays
+    print("\n[1/6] extracting ELF and script overlays")
+    extract_files(iso, elf_dir, ["SLPS_251.92"] + [f"OLM\\O{p}." for p in programs])
+
+    # 2. first pass: decode scenes so we know which sprites/voices are used
+    print("\n[2/6] decoding scenes")
+    for p in programs:
+        run_script(
+            TOOLS / "build_game.py",
+            "--overlay", work / "iso" / "OLM" / f"O{p}",
+            "--elf", elf,
+            "--program", p,
+            "--blocks", "0-17",
+            "--scene-prefix", PROGRAM_PREFIX.get(int(p), "p"),
+            "--scenes-dir", scenes_dir,
+            "--game", game,
+            "--decode-only",
+        )
+
+    # 3. decode assets
+    print("\n[3/6] decoding backgrounds, sprites, characters and voices")
+    have_assets = (
+        (work / "converted" / "cg" / "manifest.json").exists()
+        and (work / "converted" / "characters" / "manifest.json").exists()
+        and (args.skip_voices or (work / "converted" / "voice" / "manifest.json").exists())
+    )
+    if args.reuse_assets and have_assets:
+        print("reusing existing converted assets")
+    else:
+        run_script(TOOLS / "cg_extract.py", "--iso", iso, "--elf", elf, "--out", work / "converted" / "cg")
+        run_script(
+            TOOLS / "sprite_extract.py",
+            "--iso", iso, "--elf", elf,
+            "--scenes-dir", scenes_dir,
+            "--out", work / "converted" / "sprites",
+        )
+        run_script(
+            TOOLS / "sprite_compose.py",
+            "--sprites", work / "converted" / "sprites",
+            "--out", work / "converted" / "characters",
+        )
+        if not args.skip_voices:
+            run_script(
+                TOOLS / "voice_extract.py",
+                "--iso", iso, "--elf", elf,
+                "--scenes-dir", scenes_dir,
+                "--out", work / "converted" / "voice",
+                "--format", "ogg",
+            )
+
+    # 4. final scene build with all manifests
+    print("\n[4/6] generating scenes")
+    manifests = [
+        ("--cg-manifest", work / "converted" / "cg" / "manifest.json"),
+        ("--char-manifest", work / "converted" / "characters" / "manifest.json"),
+    ]
+    if not args.skip_voices:
+        manifests.append(("--voice-manifest", work / "converted" / "voice" / "manifest.json"))
+    for p in programs:
+        cmd: list[object] = [
+            TOOLS / "build_game.py",
+            "--overlay", work / "iso" / "OLM" / f"O{p}",
+            "--elf", elf,
+            "--program", p,
+            "--blocks", "0-17",
+            "--scene-prefix", PROGRAM_PREFIX.get(int(p), "p"),
+            "--scenes-dir", scenes_dir,
+            "--game", game,
+        ]
+        for flag, path in manifests:
+            if path.exists():
+                cmd += [flag, path]
+        run_script(*cmd)
+
+    # 5. copy generated assets into the (gitignored) game folder
+    print("\n[5/6] copying assets into game/")
+    n_bg = copy_assets(work / "converted" / "cg", game / "assets" / "images" / "cg", "*.png")
+    n_ch = copy_assets(work / "converted" / "characters", game / "assets" / "images" / "characters", "*.png")
+    n_vo = 0
+    if not args.skip_voices:
+        n_vo = copy_assets(work / "converted" / "voice", game / "assets" / "voice", "*.ogg")
+    extract_menu_backdrop(iso, game / "assets" / "images" / "menu" / "menu_bg.png")
+
+    # 6. optional Ren'Py check / launch
+    print("\n[6/6] done")
+    print(f"  backgrounds: {n_bg}   character frames: {n_ch}   voices: {n_vo}")
+    if args.lint or args.run:
+        if args.renpy is None:
+            raise SystemExit("--lint/--run require --renpy <path to renpy.exe>")
+        if args.lint:
+            run_exe(args.renpy, game, "lint")
+        if args.run:
+            run_exe(args.renpy, game)
+
+
+if __name__ == "__main__":
+    main()

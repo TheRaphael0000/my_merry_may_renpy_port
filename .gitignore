@@ -15,6 +15,7 @@ game/saves/
 game/script/sc*.rpy
 game/script/characters.rpy
 game/script/images.rpy
+game/script/voice.rpy
 
 # Python / tooling byproducts
 __pycache__/
