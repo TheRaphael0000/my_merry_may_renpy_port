@@ -105,8 +105,8 @@ Known regressions and visible issues first, then the remaining shell work:
 - [x] Quick Load opens the same Yes/No confirmation popup as Quit Game.
 - [x] Shrink the Quit Game popup to the reference size (220 px wide, smaller
       text/glow).
-- [ ] Confirm the popup highlight sprite matches the original (still using the
-      A001 glow bar).
+- [x] Confirmation popup uses the normal yellow menu hover colour (no glow
+      sprite) and auto-sizes to its content.
 
 #### Title screen
 

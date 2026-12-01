@@ -376,11 +376,10 @@ screen custom_pause():
 
 
 screen pause_confirm(message, yes_action):
-    # The original confirmation is a small window over the pause menu, with a
-    # glowing selection bar behind the focused answer.
+    # The original confirmation is a small window over the pause menu.  The
+    # answers use the normal menu buttons so hover/focus uses the yellow colour.
     modal True
     zorder 50
-    default focused = 0
     key "game_menu" action Hide("pause_confirm")
     frame:
         background textbox_background()
@@ -388,26 +387,12 @@ screen pause_confirm(message, yes_action):
         yanchor 0.0
         ypos 96
         xsize 220
-        ysize 80
-        padding (10, 6)
+        padding (10, 8)
         vbox:
-            spacing 1
+            spacing 2
             text message style "menu_button_text" size 15 color "#d0d0d0" xalign 0.5
-            button:
-                action yes_action
-                xfill True
-                hovered SetScreenVariable("focused", 0)
-                fixed:
-                    xfill True
-                    text "Yes" style "menu_button_text" size 15 color ("#ffdd88" if focused == 0 else "#e0e0e0") xalign 0.5 yalign 0.5
-            button:
-                action Hide("pause_confirm")
-                xfill True
-                activate_sound "assets/se/menu_close.ogg"
-                hovered SetScreenVariable("focused", 1)
-                fixed:
-                    xfill True
-                    text "No" style "menu_button_text" size 15 color ("#ffdd88" if focused == 1 else "#e0e0e0") xalign 0.5 yalign 0.5
+            textbutton "Yes" action yes_action style "pause_button" xalign 0.5
+            textbutton "No" action Hide("pause_confirm") style "pause_button" xalign 0.5 activate_sound "assets/se/menu_close.ogg"
 
 
 screen controls():
