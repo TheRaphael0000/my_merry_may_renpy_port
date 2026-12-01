@@ -31,7 +31,7 @@ PS2_MARKERS_RE = re.compile(r"\\(?:FS|FE|LC|RC|O|o|k|p|d|n|t\d+|\d{2})")
 SCREEN_W = 640
 SCREEN_H = 480
 CHAR_FRAME = 512
-CHAR_SCALE = 0.75
+CHAR_SCALE = 0.9
 CHAR_GAP = 6
 
 
@@ -54,6 +54,39 @@ def tidy(text: str) -> str:
 
 def renpy_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def paginate_text(text: str, limit: int = 200) -> list[str]:
+    """Split text on word boundaries into pages of at most ``limit`` chars."""
+    if len(text) <= limit:
+        return [text]
+    pages: list[str] = []
+    rest = text.strip()
+    while len(rest) > limit:
+        cut = rest.rfind(" ", 0, limit)
+        if cut < limit // 2:
+            cut = limit
+        pages.append(rest[:cut].rstrip())
+        rest = rest[cut:].lstrip()
+    if rest:
+        pages.append(rest)
+    return pages
+
+
+def dialogue_pages(text: str, limit: int = 200) -> list[str]:
+    """Page a ``Name: "line"`` record, keeping the name and quotes on each page."""
+    prefix = ""
+    body = text
+    name = speaker_name(text)
+    if name:
+        prefix = name + ": "
+        body = text.split(":", 1)[1].strip()
+    quoted = len(body) >= 2 and body[0] == '"' and body[-1] == '"'
+    inner = body[1:-1].strip() if quoted else body
+    pages = paginate_text(inner, limit)
+    if quoted:
+        return [f'{prefix}"{page}"' for page in pages]
+    return [prefix + page for page in pages]
 
 
 def ensure_bboxes(manifest: dict[str, dict], base: Path) -> None:
@@ -418,13 +451,11 @@ def render(
                     else:
                         lines.append(f'    nvl_narrator "{renpy_escape(text)}"')
                 else:
-                    if name is None:
-                        lines.append(f'    narrator "{renpy_escape(text)}"')
-                    else:
-                        body = text.split(":", 1)[1].strip()
-                        if len(body) >= 2 and body[0] == '"' and body[-1] == '"':
-                            body = body[1:-1].strip()
-                        lines.append(f'    {ident(name, used)} "{renpy_escape(body)}"')
+                    # The original ADV box shows the speaker inline:
+                    #   Hitoe: "First off, ..."
+                    # and pages long text instead of growing the window.
+                    for page in dialogue_pages(text):
+                        lines.append(f'    narrator "{renpy_escape(page)}"')
             i += 1
             continue
 
@@ -567,10 +598,13 @@ def render(
             sprite = node.get("sprite")
             char_id = node.get("char_id", -1)
             if sprite is not None and str(sprite) in char_available:
+                changing = char_id in char_state and char_state.get(char_id) != sprite
                 last_char_id = char_id
                 char_state[char_id] = sprite
                 note_sprite(char_id, sprite)
                 emit_chars()
+                if changing:
+                    lines.append("    with Dissolve(0.15)")
             else:
                 lines.append(f"    # character sprite {sprite} not extracted")
             i += 1
@@ -596,8 +630,31 @@ def render(
         bg_id = node.get("bg_id")
         if bg_id is not None:
             entry = manifest.get(str(bg_id))
-            if entry:
-                lines.append(f"    scene {Path(entry['file']).stem} with fade")
+            if bg_id == 0:
+                # CG id 0 means "no CG"; showing cg_000 (the logo on white)
+                # would be wrong.
+                lines.append("    scene black with fade")
+            elif entry:
+                stem = Path(entry["file"]).stem
+                uv0 = node.get("uv0")
+                uv1 = node.get("uv1")
+                if (
+                    node.get("op") == 0x2E
+                    and uv0 and uv1
+                    and len(uv0) == 2 and len(uv1) == 2
+                    and uv1[0] > 0 and uv1[1] > 0
+                    and tuple(uv1) != (640, 480)
+                ):
+                    # The script crops a sub-rectangle of the CG and stretches
+                    # it to the screen: this is the CG zoom.
+                    x, y = uv0
+                    w, h = uv1
+                    zoom = 640.0 / w
+                    lines.append(
+                        f'    scene expression Transform(Crop(({x}, {y}, {w}, {h}), "{stem}"), zoom={zoom:.4f}) with fade'
+                    )
+                else:
+                    lines.append(f"    scene {stem} with fade")
             else:
                 lines.append(f"    # background cg {bg_id} not extracted")
             # The engine frees the character images on every background/CG
@@ -610,7 +667,8 @@ def render(
             char_z.clear()
             front_char = None
             last_char_id = -1
-            lines.append(f"    $ mark_cg_seen({bg_id})")
+            if bg_id:
+                lines.append(f"    $ mark_cg_seen({bg_id})")
         elif op == 0x13:  # BgmPlay
             bgm_id = node.get("bgm_id")
             filename = bgm_files.get(bgm_id) if bgm_id is not None else None

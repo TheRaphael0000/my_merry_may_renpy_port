@@ -320,19 +320,17 @@ screen say(who, what):
     window:
         id "window"
         background textbox_background()
-        xalign 0.5
-        xsize 600
-        # The original ADV window is raised from the bottom edge, leaving a
-        # strip of the scene visible below it.
-        yanchor 1.0
-        ypos 389
-        yminimum 85
-        padding (18, 10)
+        # Fixed ADV window: never grows or moves between lines.
+        xpos 28
+        ypos 308
+        xsize 584
+        ysize 139
+        padding (18, 12)
         vbox:
             spacing 2
             if who is not None:
                 text who id "who" style "menu_label"
-            text what id "what" style "menu_button_text"
+            text what id "what" style "menu_button_text" size 20
 
 
 screen custom_save():
@@ -438,12 +436,12 @@ screen choice(items):
         xalign 0.5
         yanchor 1.0
         ypos 245
-        xminimum 380
+        xminimum 387
         xmaximum 460
-        padding (14, 10)
+        padding (14, 8)
         vbox:
             xalign 0.5
-            spacing 4
+            spacing 2
             for index, i in enumerate(items):
                 button:
                     action i.action
@@ -454,9 +452,9 @@ screen choice(items):
                     hbox:
                         spacing 6
                         if focused == index:
-                            add choice_gem() xysize (18, 15) yalign 0.5
+                            add choice_gem() xysize (22, 15) yalign 0.5
                         else:
-                            null width 18
+                            null width 22
                         text i.caption:
                             style "menu_button_text"
                             size 18
@@ -464,9 +462,9 @@ screen choice(items):
                             text_align 0.5
                             yalign 0.5
                         if focused == index:
-                            add choice_gem() xysize (18, 15) yalign 0.5
+                            add choice_gem() xysize (22, 15) yalign 0.5
                         else:
-                            null width 18
+                            null width 22
 
 
 screen custom_file_slots(title):

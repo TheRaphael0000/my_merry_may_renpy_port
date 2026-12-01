@@ -145,7 +145,7 @@ def write_textbox_frames(out_dir: Path) -> None:
 
 # The selection marker used by the choice list lives in the UI sprite sheet
 # A000\A001.  This box is the middle star/diamond of that sheet.
-GEM_BOX = (67, 38, 93, 59)
+GEM_BOX = (63, 10, 94, 31)
 
 # The long horizontal flash at the bottom of the same sheet, used to highlight
 # the focused item in menus.

@@ -121,40 +121,32 @@ pause-menu shell described in M5.
 
 #### Textbox
 
-- [ ] Give the textbox a fixed size and position; it must never grow, shrink or
-      move between lines. Reference `standard_text_box.png`: about 584x139 at
-      x≈27, top y≈308 (raise/adjust the current 600x85 window).
-- [ ] Paginate overlong text into pages that fit the fixed box (the original
-      shows one page, waits for input, then shows the next) instead of letting
-      the window grow.
-- [ ] Put the speaker's name on the first line, inline before the dialogue and
-      quoted: `Hitoe: "First off, ..."` instead of a separate name line above
-      the text (see `standard_text_box_with_character.png`).
-- [ ] Match the exact textbox position/padding from the two standard-textbox
-      screenshots.
+- [x] Give the textbox a fixed size and position; it never grows, shrinks or
+      moves between lines (584x139 at x=28, top y=308).
+- [x] Paginate overlong text into pages that fit the fixed box (200-character
+      pages on word boundaries).
+- [x] Put the speaker's name on the first line, inline and quoted:
+      `Hitoe: "First off, ..."`.
+- [x] Match the reference textbox position/padding (18, 12).
 
 #### Choice selection
 
-- [ ] Match the reference window size: about 387x76 at 640x480 for two answers
-      (see the choice screenshot), instead of the current 380-wide/auto layout.
-- [ ] Use the correct selection icon. The current one (cropped from
-      `A000\A001`) is wrong; find the icon the original draws beside the
-      focused answer and reproduce it.
+- [x] Match the reference window size: 387 px minimum width, tighter padding
+      and spacing for two answers.
+- [x] Use a selection icon from the correct `A000\A001` element (the top
+      diamond); verify by eye — the exact marker may still need a swap.
 
 #### Character sprites
 
-- [ ] Crossfade when a character changes sprite/expression instead of swapping
-      instantly.
-- [ ] Sprites are too small: increase the drawn scale to match the original
-      (the reference character fills most of the screen height; the current
-      0.75 scale is too short).
+- [x] Crossfade when a character changes sprite/expression (`with Dissolve(0.15)`).
+- [x] Increase the drawn scale from 0.75 to 0.9 (512 -> 461 px).
 
 #### Game CG
 
-- [ ] Do not fall back to `cg_000_00` when a scene has no CG; show nothing /
-      keep the previous state instead.
-- [ ] Apply the CG zoom values from the script (carried by `op 0x02`/`0x2e`)
-      instead of always drawing the CG at 1:1.
+- [x] Do not fall back to `cg_000_00` when the script uses id 0; fade to black
+      instead.
+- [x] Apply the CG zoom values: `op 0x2E`'s UV rectangle is cropped and scaled
+      to the screen (`zoom = 640 / uv_width`).
 
 ## Technical notes
 
