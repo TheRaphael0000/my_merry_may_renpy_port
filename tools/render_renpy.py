@@ -97,9 +97,14 @@ def render(
     nvl_page_active = False
 
     def flush_nvl_page() -> None:
-        """Emit the collected NVL page as one clear + one full-screen block."""
+        """Emit the collected NVL page as one clear + one full-screen block.
+
+        The original pauses 60 ms between the page's text records (``\\t60``);
+        the ``{w=0.06}`` tag reproduces that stagger so a page is not shown all
+        at once, while still taking a single click to turn the page.
+        """
         nonlocal nvl_page
-        page = "\n".join(part for part in nvl_page if part)
+        page = "{w=0.06}\n".join(part for part in nvl_page if part)
         nvl_page = []
         if page:
             lines.append("    nvl clear")
