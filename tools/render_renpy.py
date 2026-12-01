@@ -93,6 +93,17 @@ def render(
     pending_voice: int | None = None
     current_bgm: int | None = None
     nvl_mode = False
+    nvl_page: list[str] = []
+    nvl_page_active = False
+
+    def flush_nvl_page() -> None:
+        """Emit the collected NVL page as one clear + one full-screen block."""
+        nonlocal nvl_page
+        page = "\n".join(part for part in nvl_page if part)
+        nvl_page = []
+        if page:
+            lines.append("    nvl clear")
+            lines.append(f'    nvl_narrator "{renpy_escape(page)}"')
     defined_labels = {
         n["label_id"] for n in nodes if n["kind"] == "command" and n["op"] == 0x08
     }
@@ -125,7 +136,10 @@ def render(
             text = tidy(strip_ps2_markers(node.get("text") or ""))
             if text:
                 if nvl_mode:
-                    lines.append(f'    nvl_narrator "{renpy_escape(text)}"')
+                    if nvl_page_active:
+                        nvl_page.append(text)
+                    else:
+                        lines.append(f'    nvl_narrator "{renpy_escape(text)}"')
                 else:
                     name = speaker_name(text)
                     if name is None:
@@ -152,8 +166,23 @@ def render(
                 lines.append("    nvl clear")
                 nvl_mode = True
             elif not hide and nvl_mode:
+                if nvl_page_active:
+                    flush_nvl_page()
+                    nvl_page_active = False
                 lines.append("    nvl clear")
                 nvl_mode = False
+            i += 1
+            continue
+
+        if op == 0x5D:  # text page begin (3) / end (4) markers
+            value = node["operands"][0] if node.get("operands") else None
+            if nvl_mode and value == 3:
+                if nvl_page_active:
+                    flush_nvl_page()
+                nvl_page_active = True
+            elif nvl_mode and value == 4 and nvl_page_active:
+                flush_nvl_page()
+                nvl_page_active = False
             i += 1
             continue
 
@@ -280,6 +309,10 @@ def render(
         elif op == 0x61:  # end of script
             lines.append("    return")
         i += 1
+
+    if nvl_page_active:
+        flush_nvl_page()
+        nvl_page_active = False
 
     lines.append("")
     lines.append("    return")

@@ -289,16 +289,18 @@ screen custom_file_slots(title):
 
 
 # Full-screen text mode (the original game hides the ADV window for narration).
+# The original shows one page of text from the top of the screen, then flips
+# the page; the renderer emits one `nvl_narrator` per page after `nvl clear`.
 screen nvl(dialogue, items=None):
     window:
         background "#000000cc"
         xfill True
         yfill True
         vbox:
-            xalign 0.5
-            yalign 0.5
-            xsize 600
-            spacing 10
+            xpos 24
+            ypos 16
+            xsize 592
+            spacing 4
             for d in dialogue:
                 window:
                     id d.window_id
@@ -309,7 +311,7 @@ screen nvl(dialogue, items=None):
                     text d.what:
                         id d.what_id
                         style "menu_button_text"
-                        size 22
+                        size 20
         if items:
             vbox:
                 xalign 0.5
