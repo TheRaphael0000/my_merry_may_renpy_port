@@ -112,8 +112,10 @@ style pref_bar is bar:
 
 transform title_blink:
     alpha 1.0
+    pause 0.06
     linear 1.4 alpha 0.08
     linear 1.4 alpha 1.0
+    pause 0.06
     repeat
 
 
