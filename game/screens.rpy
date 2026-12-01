@@ -319,6 +319,20 @@ screen controls():
             textbutton "Back" action Return() style "menu_button"
 
 
+screen choice(items):
+    # In-game choices use the same frame and centred layout as the pause menu.
+    window:
+        background textbox_background()
+        xalign 0.5
+        yalign 0.5
+        xsize 440
+        padding (26, 20)
+        vbox:
+            spacing 10
+            for i in items:
+                textbutton i.caption action i.action style "menu_button"
+
+
 screen custom_file_slots(title):
     tag menu
     add "menu_bg"
