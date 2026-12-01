@@ -257,22 +257,44 @@ def main() -> None:
             rr.render_images(manifest, "assets/images/cg", char_manifest), encoding="utf-8"
         )
 
-    voice_rpy = """# Generated: mouth flap driven by the voice channel.
+    if not args.decode_only:
+        voice_rpy = '''# Generated: mouth flap driven by the voice channel and LOC_RSYNC_R00.
 
 init python:
+    import json
+
+    try:
+        with renpy.open_file("assets/voice/voice_sync.json") as _fh:
+            VOICE_SYNC = json.loads(_fh.read().decode("utf-8"))
+    except Exception:
+        VOICE_SYNC = {}
+
+    SYNC_RATE = 60.0
+
     class MouthFlap(object):
-        def __init__(self, sprite):
+        def __init__(self, sprite, sync=None):
             self.sprite = sprite
+            self.sync = sync or ()
+            self.threshold = (max(self.sync) * 0.12) if self.sync else 0
 
         def __call__(self, st, at):
-            frame = 1 if (renpy.sound.is_playing("voice") and int(st * 12) % 2) else 0
+            frame = 0
+            if self.sync:
+                pos = renpy.music.get_pos("voice")
+                if pos is not None:
+                    index = int(pos * SYNC_RATE)
+                    if 0 <= index < len(self.sync) and self.sync[index] > self.threshold:
+                        frame = 1
+            else:
+                frame = 1 if (renpy.sound.is_playing("voice") and int(st * 12) % 2) else 0
             path = "assets/images/characters/char_%04d_%d.png" % (self.sprite, frame)
-            return Image(path), st + 0.08
+            return Image(path), st + 0.016
 
-    def mouth_flap(sprite):
-        return DynamicDisplayable(MouthFlap(sprite))
-"""
-    (script_dir / "voice.rpy").write_text(voice_rpy, encoding="utf-8")
+    def mouth_flap(sprite, voice_id=None):
+        sync = VOICE_SYNC.get(str(voice_id)) if voice_id is not None else None
+        return DynamicDisplayable(MouthFlap(sprite, sync))
+'''
+        (script_dir / "voice.rpy").write_text(voice_rpy, encoding="utf-8")
 
     print(f"built {len(written)} scenes: {', '.join(written)}")
     print(f"characters: {', '.join(speakers)}")

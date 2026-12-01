@@ -296,6 +296,18 @@ def main() -> None:
     # their cursor/confirm sounds even with --reuse-assets.
     run_script(TOOLS / "se_extract.py", "--iso", iso, "--out", work / "converted" / "se")
 
+    # Rebuild the lip-sync envelopes from the voice manifest (cheap, and old
+    # work dirs may predate them).
+    voice_manifest = work / "converted" / "voice" / "manifest.json"
+    voice_sync = work / "converted" / "voice" / "voice_sync.json"
+    if not args.skip_voices and voice_manifest.exists():
+        run_script(
+            TOOLS / "rsync_extract.py",
+            "--iso", iso, "--elf", elf,
+            "--voice-manifest", voice_manifest,
+            "--out", voice_sync,
+        )
+
     # 4. final scene build with all manifests
     print("\n[4/6] generating scenes")
     manifests = [
@@ -329,6 +341,10 @@ def main() -> None:
     n_vo = 0
     if not args.skip_voices:
         n_vo = copy_assets(work / "converted" / "voice", game / "assets" / "voice", "*.ogg")
+        sync_src = work / "converted" / "voice" / "voice_sync.json"
+        if sync_src.exists():
+            (game / "assets" / "voice").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(sync_src, game / "assets" / "voice" / "voice_sync.json")
     n_bgm = 0
     if not args.skip_bgm:
         n_bgm = copy_assets(work / "converted" / "bgm", game / "assets" / "bgm", "*.ogg")

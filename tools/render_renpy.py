@@ -437,7 +437,7 @@ def render(
                     sprite = char_state[flap]
                     layout = layout_characters(char_state, char_pos, char_manifest, scene_widths)
                     left, zoom = layout[flap]
-                    lines.append(f"    show expression mouth_flap({sprite}) as char{flap} zorder {char_z.get(flap, 0)}:")
+                    lines.append(f"    show expression mouth_flap({sprite}, {pending_voice}) as char{flap} zorder {char_z.get(flap, 0)}:")
                     lines.append(f"        xpos {round(left)}")
                     lines.append(f"        ypos {round(SCREEN_H - CHAR_FRAME * zoom)}")
                     lines.append(f"        zoom {zoom:.4f}")

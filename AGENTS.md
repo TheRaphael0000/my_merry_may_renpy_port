@@ -172,6 +172,11 @@ All eight programmes (O0..O7) decode and render end to end.
   `controls` is a basic Ren'Py bindings screen. Quit Game opens a small
   original-style confirmation (glow bar on the focused answer) and returns to
   the main menu on Yes.
+- **Lip-sync (2026-12-01):** `LOC_RSYNC_R00` -> `A000\A01B` holds a 60 Hz u16
+  amplitude envelope per voice; `tools/rsync_extract.py` writes
+  `assets/voice/voice_sync.json` and `mouth_flap(sprite, voice_id)` opens the
+  mouth while the envelope is above 12% of its peak (falls back to the old
+  12 Hz flap when a voice has no sync data).
 - **Playtest fixes (2026-12-01):** ADV text uses a fixed 584x139 box at (28,308)
   with the speaker inline and quoted (`Hitoe: "..."`), and pages at 200 chars on
   word boundaries. Sprites draw at 0.9 scale and crossfade (`Dissolve(0.15)`)
