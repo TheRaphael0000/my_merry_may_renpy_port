@@ -201,6 +201,10 @@ All eight programmes (O0..O7) decode and render end to end.
   28672 DC block that popped when the game stopped the sound. `style button`
   plays move/press; pause and Back/Return/No buttons play open/close. The
   title-start sound is reserved for the new title screen.
+- **Load/save menu (2026-12-01, first pass):** procedural pink/blue diamond
+  lattice backgrounds, a file detail panel (number, screenshot, NO FILE) and
+  an 8-slot page list with yellow focus, Prev/Next and Back. Chapter titles
+  (`save_name`) and the original footer hints still need work.
 - **Choice menus (2026-12-01):** `screen choice` uses the same frame, sits
   centred just above the dialogue box (bottom at y=245, min width 380, max 460),
   keeps the previous line visible, centres each answer at size 18, and shows the

@@ -214,6 +214,28 @@ def write_choice_gems(iso_path: Path, out_dir: Path) -> None:
     print(f"choice glow -> {out_dir / 'choice_glow.png'}")
 
 
+def write_file_menu_patterns(out_dir: Path) -> None:
+    """Generate the pink/blue diamond-lattice backdrops for Save/Load."""
+    from PIL import Image, ImageDraw
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    themes = {
+        "save": ((247, 219, 231), (206, 92, 140)),
+        "load": ((220, 231, 247), (86, 128, 200)),
+    }
+    for name, (bg, fg) in themes.items():
+        image = Image.new("RGBA", (64, 64), bg + (255,))
+        draw = ImageDraw.Draw(image)
+        for y in range(-64, 128, 32):
+            for x in range(-64, 128, 32):
+                draw.polygon(
+                    [(x + 16, y), (x + 24, y + 8), (x + 16, y + 16), (x + 8, y + 8)],
+                    fill=fg + (255,),
+                )
+        image.save(out_dir / f"{name}_pattern.png")
+    print(f"file menu patterns -> {out_dir}")
+
+
 def copy_assets(src: Path, dst: Path, pattern: str) -> int:
     dst.mkdir(parents=True, exist_ok=True)
     files = sorted(src.glob(pattern))
@@ -370,6 +392,7 @@ def main() -> None:
     extract_title_movies(iso, game / "assets" / "video")
     write_textbox_frames(game / "assets" / "images" / "menu")
     write_choice_gems(iso, game / "assets" / "images" / "menu")
+    write_file_menu_patterns(game / "assets" / "images" / "menu")
 
     # 6. optional Ren'Py check / launch
     print("\n[6/6] done")

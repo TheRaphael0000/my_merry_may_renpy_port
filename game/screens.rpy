@@ -58,6 +58,8 @@ default persistent.game_cleared = False
 default persistent.seen_cgs = set()
 
 init python:
+    import time
+
     # The original game's default window colour is Blue.  One-time migration
     # for installs that already stored the old Black default.
     if (getattr(persistent, "textbox_theme", 0) or 0) < 2:
@@ -467,32 +469,79 @@ screen choice(items):
 
 screen custom_file_slots(title, me):
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide(me)]
-    add "menu_bg"
+    default selected = 1
+
+    $ pattern = "assets/images/menu/save_pattern.png" if title == "Save" else "assets/images/menu/load_pattern.png"
+    $ detail_slot = FileSlotName(selected, 8)
+
+    add Tile(pattern):
+        xfill True
+        yfill True
+    text (title.upper() + " MENU"):
+        xpos 34
+        ypos 6
+        size 24
+        color "#ffffff"
+        outlines [(2, "#3c4c5c", 0, 0)]
+    text time.strftime("%Y.%m.%d  %H:%M"):
+        xalign 0.98
+        ypos 8
+        size 16
+        color "#ffffff"
+        outlines [(2, "#3c4c5c", 0, 0)]
+
     frame:
-        background "#000000cc"
-        xalign 0.5
-        yalign 0.5
-        xsize 600
-        ysize 460
-        padding (16, 12)
+        background "#1e3a3ad8"
+        xpos 30
+        ypos 40
+        xsize 580
+        ysize 150
+        padding (12, 8)
+        hbox:
+            spacing 14
+            vbox:
+                xsize 340
+                spacing 2
+                text ("File %s" % detail_slot) style "menu_label" size 20
+                if FileLoadable(detail_slot):
+                    text (FileSaveName(detail_slot) or "Saved game") style "menu_button_text" size 18
+                    text FileTime(detail_slot, format="%Y.%m.%d  %H:%M") style "menu_button_text" size 16 color "#c8d8d8"
+                else:
+                    text "NO FILE" size 28 color "#d8e4e4" xalign 0.5 yalign 0.5
+            add FileScreenshot(detail_slot) xysize (190, 134) xalign 1.0
+
+    frame:
+        background "#1e3a3ad8"
+        xpos 30
+        ypos 200
+        xsize 580
+        ysize 230
+        padding (12, 8)
         vbox:
-            spacing 8
-            hbox:
-                spacing 12
-                text title style "menu_label"
-                textbutton "Prev" action FilePagePrevious() style "menu_button"
-                textbutton "Next" action FilePageNext() style "menu_button"
-            grid 3 3:
-                spacing 8
-                for i in range(1, 10):
-                    button:
-                        action FileAction(i)
-                        vbox:
-                            add FileScreenshot(i) xysize (150, 96)
-                            text FileTime(i, format="%m-%d %H:%M", empty="empty"):
-                                style "menu_button_text"
-                                size 12
-            textbutton "Back" action Hide(me) style "menu_button" activate_sound "assets/se/menu_close.ogg"
+            spacing 1
+            for i in range(1, 9):
+                $ slot = FileSlotName(i, 8)
+                $ row_color = "#ffdd88" if selected == i else "#ffffff"
+                button:
+                    action FileAction(slot)
+                    hovered SetScreenVariable("selected", i)
+                    xfill True
+                    hbox:
+                        spacing 10
+                        text slot style "menu_button_text" size 16 color row_color xsize 34
+                        if FileLoadable(slot):
+                            text (FileSaveName(slot) or "Saved game") style "menu_button_text" size 16 color row_color xsize 350
+                            text FileTime(slot, format="%y.%m.%d  %H:%M") style "menu_button_text" size 14 color ("#ffdd88" if selected == i else "#c8d8d8") xalign 1.0
+                        else:
+                            text "NO FILE" style "menu_button_text" size 16 color ("#ffdd88" if selected == i else "#b8c8c8")
+
+    hbox:
+        xalign 0.5
+        yalign 0.97
+        spacing 10
+        textbutton "Prev" action FilePagePrevious() style "menu_button"
+        textbutton "Next" action FilePageNext() style "menu_button"
+        textbutton "Back" action Hide(me) style "menu_button" activate_sound "assets/se/menu_close.ogg"
 
 
 # Full-screen text mode (the original game hides the ADV window for narration).

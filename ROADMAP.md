@@ -203,16 +203,18 @@ Known regressions and visible issues first, then the remaining shell work:
 Match the reference `load_menu.png` / `save_menu.png` (and the existing
 `A000\A013`/`A00C`/`A00D` menu art):
 
-- [ ] Patterned backdrop: blue diamond lattice for Load, pink for Save, with a
-      "LOAD MENU"/"SAVE MENU" header and the current date/time.
-- [ ] Top detail panel: "File N", a preview thumbnail (the cyan grid placeholder
-      when empty) and a large "NO FILE" when the slot has no save.
-- [ ] Bottom slot list: 16 entries with slot number, chapter/quote title and
-      save date/time; the focused row gets the original glow bar.
-- [ ] Page navigation triangles, plus the footer actions: Start/Indicate,
-      Sort/Change, Window Off, and Save/Load hints.
-- [ ] Reuse the ISO menu art/frames and the original window/text style instead
-      of the current plain grid.
+- [x] Patterned backdrop: generated pink diamond lattice for Save and blue for
+      Load, with a "SAVE MENU"/"LOAD MENU" header and the current date/time.
+- [x] Top detail panel: "File N", the screenshot preview and "NO FILE" for an
+      empty slot.
+- [x] Bottom slot list: 8 slots per page with number, title fallback and save
+      time; the focused row turns yellow.
+- [ ] Chapter/quote save titles: set `save_name` per scene so the list matches
+      the original titles.
+- [x] Page navigation (Prev/Next) and Back.
+- [ ] Footer hints: Start/Indicate, Sort/Change, Window Off.
+- [ ] Reuse the ISO menu frames/art where available (currently procedural
+      pattern + dark teal panels).
 
 ### M9 - Original motion and transitions
 
