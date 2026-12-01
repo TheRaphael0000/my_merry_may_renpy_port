@@ -233,7 +233,14 @@ def write_file_menu_patterns(out_dir: Path) -> None:
                     fill=fg + (255,),
                 )
         image.save(out_dir / f"{name}_pattern.png")
-    print(f"file menu patterns -> {out_dir}")
+
+    # Right-pointing submenu triangle: pink fill with a white border.
+    arrow = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(arrow)
+    draw.polygon([(2, 1), (14, 8), (2, 15)], fill=(255, 255, 255, 255))
+    draw.polygon([(4, 4), (11, 8), (4, 12)], fill=(255, 159, 206, 255))
+    arrow.save(out_dir / "menu_arrow.png")
+    print(f"file menu patterns/arrow -> {out_dir}")
 
 
 def copy_assets(src: Path, dst: Path, pattern: str) -> int:
