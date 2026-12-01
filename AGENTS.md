@@ -167,7 +167,11 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
     apart if they would overlap (keeping the mean position), and three or more
     keep full size and are spread across the screen, accepting some overlap.
     Initial positions come from `ChrPos0`/`ChrPos0Auto`; characters shown without
-    one default to 320 until the block positions them.
+    one default to 320 until the block positions them.  The speaking character
+    is raised to `zorder 1` while everyone else is 0: `op 0x0d` operand 0 is the
+    speaker id (3=Reu, 5=Hitoe, 7=Tae, 9=Ryo, 6=Motomi, 10=Kyohei, 4=Lease,
+    2=Kyosuke), mapped to a sprite through `render_renpy.speaker_maps` (votes
+    over all decoded scenes; sprites with a clear majority only).
 
 ## Legal boundary
 - The ISO is a **ROM-hack of KID's copyrighted game**: KID/rightsholders own the

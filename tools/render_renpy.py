@@ -173,6 +173,57 @@ def layout_characters(
     return layout
 
 
+def speaker_maps(scenes: list[dict]) -> tuple[dict[int, int], dict[str, int]]:
+    """Learn which sprite belongs to which speaking character.
+
+    ``op 0x0d`` (XA) carries the speaking character's id in ``operands[0]``
+    (3 = Reu, 5 = Hitoe, 7 = Tae, ...).  A sprite is attributed to the speaker
+    when it is on screen while that character talks, weighted towards shots
+    with a single character (where the attribution is unambiguous).  Returns
+    ``(sprite_id -> character_id, speaker_name -> character_id)``, keeping only
+    clear majorities.
+    """
+    from collections import Counter, defaultdict
+
+    votes: dict[int, Counter] = defaultdict(Counter)
+    names: dict[str, Counter] = defaultdict(Counter)
+    for scene in scenes:
+        shown: dict[int, int] = {}
+        identity = None
+        for node in scene.get("nodes", []):
+            op = node.get("op")
+            if op == 0x04:
+                shown[node["char_id"]] = node.get("sprite")
+            elif op == 0x05:
+                shown.pop(node["char_id"], None)
+            elif op in (0x02, 0x2E):
+                shown.clear()
+            elif op == 0x0D:
+                ops = node.get("operands") or []
+                identity = ops[0] if ops else None
+            elif node.get("kind") == "text":
+                text = tidy(strip_ps2_markers(node.get("text") or ""))
+                name = speaker_name(text)
+                if name and identity is not None:
+                    names[name][identity] += 1
+                    weight = 2 if len(shown) == 1 else 1
+                    for sprite in shown.values():
+                        votes[sprite][identity] += weight
+                identity = None
+
+    sprite_map = {}
+    for sprite, counter in votes.items():
+        identity, count = counter.most_common(1)[0]
+        if count >= sum(counter.values()) * 0.55:
+            sprite_map[sprite] = identity
+    name_map = {}
+    for name, counter in names.items():
+        identity, count = counter.most_common(1)[0]
+        if count >= sum(counter.values()) * 0.6:
+            name_map[name] = identity
+    return sprite_map, name_map
+
+
 def speaker_name(raw: str) -> str | None:
     if ":" not in raw:
         return None
@@ -208,6 +259,8 @@ def render(
     char_manifest: dict[str, dict] | None = None,
     voice_manifest: dict[str, dict] | None = None,
     bgm_manifest: dict[str, dict] | None = None,
+    sprite_identity: dict[int, int] | None = None,
+    name_identity: dict[str, int] | None = None,
 ) -> str:
     manifest = cg_manifest or {}
     char_available = set((char_manifest or {}).keys())
@@ -215,11 +268,16 @@ def render(
     bgm_files = {int(k): v.get("file") for k, v in (bgm_manifest or {}).items()}
     used: dict[str, str] = {}
     nodes = scene.get("nodes", [])
+    sprite_identity = sprite_identity or {}
+    name_identity = name_identity or {}
     char_pos: dict[int, int] = {}
     char_state: dict[int, int] = {}
-    char_layout: dict[int, tuple[int, int, int]] = {}
+    char_layout: dict[int, tuple[int, int, int, int]] = {}
+    char_z: dict[int, int] = {}
+    front_char: int | None = None
     last_char_id = -1
     pending_voice: int | None = None
+    pending_identity: int | None = None
     current_bgm: int | None = None
     nvl_mode = False
     nvl_page: list[str] = []
@@ -245,14 +303,27 @@ def render(
                 continue
             sprite = char_state[cid]
             left, zoom = layout[cid]
-            key = (sprite, round(left), round(zoom * 1000))
+            z = char_z.get(cid, 0)
+            key = (sprite, round(left), round(zoom * 1000), z)
             if char_layout.get(cid) == key:
                 continue
-            lines.append(f'    show expression "char_{sprite:04d}_0" as char{cid}:')
+            lines.append(f'    show expression "char_{sprite:04d}_0" as char{cid} zorder {z}:')
             lines.append(f"        xpos {round(left)}")
             lines.append(f"        ypos {round(SCREEN_H - CHAR_FRAME * zoom)}")
             lines.append(f"        zoom {zoom:.4f}")
             char_layout[cid] = key
+
+    def set_front(cid: int | None) -> None:
+        """Raise the speaking character above the others."""
+        nonlocal front_char
+        if cid == front_char:
+            return
+        if front_char is not None:
+            char_z[front_char] = 0
+        front_char = cid if cid in char_state else None
+        if front_char is not None:
+            char_z[front_char] = 1
+        emit_chars()
 
     def flush_nvl_page() -> None:
         """Emit the collected NVL page as one clear + one full-screen block.
@@ -287,19 +358,36 @@ def render(
         node = nodes[i]
 
         if node["kind"] == "text":
+            text = tidy(strip_ps2_markers(node.get("text") or ""))
+            name = speaker_name(text) if text else None
+            speaker = None
+            if name is not None:
+                identity = pending_identity
+                if identity is None:
+                    identity = name_identity.get(name)
+                if identity is not None:
+                    matches = [
+                        cid for cid, sprite in char_state.items()
+                        if sprite_identity.get(sprite) == identity
+                    ]
+                    if len(matches) == 1:
+                        speaker = matches[0]
+            if speaker is not None:
+                set_front(speaker)
             if pending_voice is not None:
                 lines.append(f'    voice "assets/voice/v{pending_voice:05d}.ogg"')
-                if last_char_id in char_state:
-                    sprite = char_state[last_char_id]
+                flap = speaker if speaker is not None else last_char_id
+                if flap in char_state:
+                    sprite = char_state[flap]
                     layout = layout_characters(char_state, char_pos, char_manifest, scene_widths)
-                    left, zoom = layout[last_char_id]
-                    lines.append(f"    show expression mouth_flap({sprite}) as char{last_char_id}:")
+                    left, zoom = layout[flap]
+                    lines.append(f"    show expression mouth_flap({sprite}) as char{flap} zorder {char_z.get(flap, 0)}:")
                     lines.append(f"        xpos {round(left)}")
                     lines.append(f"        ypos {round(SCREEN_H - CHAR_FRAME * zoom)}")
                     lines.append(f"        zoom {zoom:.4f}")
-                    char_layout[last_char_id] = (sprite, round(left), round(zoom * 1000))
+                    char_layout[flap] = (sprite, round(left), round(zoom * 1000), char_z.get(flap, 0))
                 pending_voice = None
-            text = tidy(strip_ps2_markers(node.get("text") or ""))
+            pending_identity = None
             if text:
                 if nvl_mode:
                     if nvl_page_active:
@@ -307,7 +395,6 @@ def render(
                     else:
                         lines.append(f'    nvl_narrator "{renpy_escape(text)}"')
                 else:
-                    name = speaker_name(text)
                     if name is None:
                         lines.append(f'    narrator "{renpy_escape(text)}"')
                     else:
@@ -440,6 +527,9 @@ def render(
             vid = node.get("voice_id")
             if vid is not None and str(vid) in voice_available:
                 pending_voice = vid
+            operands = node.get("operands") or []
+            if operands:
+                pending_identity = operands[0]
             i += 1
             continue
 
@@ -467,6 +557,9 @@ def render(
             if char_state.pop(char_id, None) is not None:
                 lines.append(f"    hide char{char_id}")
                 char_layout.pop(char_id, None)
+                char_z.pop(char_id, None)
+                if front_char == char_id:
+                    front_char = None
                 emit_chars()
             i += 1
             continue
@@ -490,6 +583,8 @@ def render(
                 lines.append(f"    hide char{cid}")
             char_state.clear()
             char_layout.clear()
+            char_z.clear()
+            front_char = None
             last_char_id = -1
             lines.append(f"    $ mark_cg_seen({bg_id})")
         elif op == 0x13:  # BgmPlay

@@ -118,6 +118,16 @@ def main() -> None:
     scenes_dir = args.scenes_dir
     scenes_dir.mkdir(parents=True, exist_ok=True)
 
+    # Learn which sprite belongs to which speaking character from every decoded
+    # scene (the decode pass writes them all before the render pass runs).
+    sprite_identity = name_identity = None
+    if not args.decode_only:
+        scene_irs = [
+            json.loads(path.read_text(encoding="utf-8"))
+            for path in sorted(scenes_dir.glob("*.json"))
+        ]
+        sprite_identity, name_identity = rr.speaker_maps(scene_irs)
+
     speakers: list[str] = []
     written: list[str] = []
     for b in parse_blocks(args.blocks):
@@ -147,7 +157,16 @@ def main() -> None:
         out = script_dir / f"sc_{scene_name}.rpy"
         if not args.decode_only:
             out.write_text(
-                rr.render(ir, scene_name, manifest, char_manifest, voice_manifest, bgm_manifest),
+                rr.render(
+                    ir,
+                    scene_name,
+                    manifest,
+                    char_manifest,
+                    voice_manifest,
+                    bgm_manifest,
+                    sprite_identity,
+                    name_identity,
+                ),
                 encoding="utf-8",
             )
         written.append(scene_name)
