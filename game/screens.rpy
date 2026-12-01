@@ -320,12 +320,14 @@ screen controls():
 
 
 screen choice(items):
-    # In-game choices use the same frame and centred layout as the pause menu.
+    # In-game choices use the same frame and centred layout as the pause menu,
+    # but the window shrinks to fit the longest answer.
+    on "show" action Hide("say")
     window:
         background textbox_background()
         xalign 0.5
         yalign 0.5
-        xsize 440
+        xmaximum 460
         padding (26, 20)
         vbox:
             spacing 10

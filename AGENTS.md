@@ -166,7 +166,9 @@ All eight programmes (O0..O7) decode and render end to end.
   Load, Quick Save, Quick Load, Options, Controls, Quit Game, Back; `controls`
   is a basic Ren'Py bindings screen. Exact original window size still to match.
 - **Choice menus (2026-12-01):** `screen choice` in `screens.rpy` uses the same
-  centred message-window frame and `menu_button` style as the pause menu.
+  centred message-window frame and `menu_button` style as the pause menu. The
+  window is auto-sized to the longest answer (`xmaximum 460`) and hides the
+  `say` screen on show so the previous line does not sit behind the choices.
 - Layout details: frame drawn at `CHAR_SCALE = 0.75` (512 → 384 px),
   bottom-anchored at `ypos 96`; characters are laid out by their alpha bounding
   box so the visible artwork is centred on the scripted x; pairs are pushed
