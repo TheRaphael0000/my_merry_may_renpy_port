@@ -148,6 +148,9 @@ pause-menu shell described in M5.
 
 - [ ] Lay the settings out in two columns: labels on the left, sliders/values
       aligned in a right-hand column (currently label+bar rows drift).
+- [ ] Add a font selection setting: persist the chosen font and apply it to
+      dialogue, menus and the title screen (include the original game font as an
+      option once it is extracted/implemented).
 
 #### Character sprites
 
