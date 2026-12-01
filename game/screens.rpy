@@ -136,7 +136,7 @@ screen main_menu():
     if not started:
         text "PRESS START BUTTON":
             xalign 0.5
-            yalign 0.60
+            yalign 0.70
             size 26
             color "#f6c8de"
             outlines [(3, "#ffffff", 0, 0)]
