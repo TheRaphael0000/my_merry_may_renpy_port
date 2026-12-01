@@ -671,9 +671,16 @@ def render(
                 lines.append(f"    $ mark_cg_seen({bg_id})")
         elif op == 0x13:  # BgmPlay
             bgm_id = node.get("bgm_id")
-            filename = bgm_files.get(bgm_id) if bgm_id is not None else None
+            entry = (bgm_manifest or {}).get(str(bgm_id), {})
+            filename = entry.get("file") or (bgm_files.get(bgm_id) if bgm_id is not None else None)
+            intro = entry.get("intro")
+            loop = entry.get("loop")
             if filename and bgm_id != current_bgm:
-                lines.append(f'    play music "assets/bgm/{filename}" fadeout 0.5 fadein 0.5')
+                if intro and loop:
+                    lines.append(f'    play music "assets/bgm/{intro}" fadeout 0.5 fadein 0.5')
+                    lines.append(f'    queue music "assets/bgm/{loop}" loop')
+                else:
+                    lines.append(f'    play music "assets/bgm/{filename}" loop fadeout 0.5 fadein 0.5')
                 current_bgm = bgm_id
             elif not filename:
                 lines.append(f"    # bgm {bgm_id} not rendered")

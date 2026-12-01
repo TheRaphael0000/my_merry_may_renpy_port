@@ -201,6 +201,9 @@ All eight programmes (O0..O7) decode and render end to end.
   28672 DC block that popped when the game stopped the sound. `style button`
   plays move/press; pause and Back/Return/No buttons play open/close. The
   title-start sound is reserved for the new title screen.
+- **BGM loops (2026-12-01):** `render_bgm.py` now writes `bgm_XXX_intro.ogg`
+  and `bgm_XXX_loop.ogg` from the CSL loop markers, and scene playback does
+  `play music intro` + `queue music loop`, so the intro is no longer repeated.
 - **Load/save menu (2026-12-01, first pass):** procedural pink/blue diamond
   lattice backgrounds, a file detail panel (number, screenshot, NO FILE) and
   an 8-slot page list with yellow focus, Prev/Next and Back. Chapter titles

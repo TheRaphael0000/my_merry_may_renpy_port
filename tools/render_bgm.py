@@ -150,9 +150,14 @@ def main() -> None:
             if bgm_id >= len(table):
                 print(f"bgm {bgm_id}: outside the BGM table; skipped")
                 continue
-            if args.reuse and str(bgm_id) in manifest and (args.out / manifest[str(bgm_id)]["file"]).exists():
-                print(f"bgm {bgm_id}: cached")
-                continue
+            if args.reuse and str(bgm_id) in manifest:
+                entry = manifest[str(bgm_id)]
+                cached = (args.out / entry["file"]).exists()
+                if entry.get("loop_start") is not None:
+                    cached = cached and "intro" in entry and "loop" in entry
+                if cached:
+                    print(f"bgm {bgm_id}: cached")
+                    continue
             _group, hd_no, sq_no, bd_no = table[bgm_id]
             names = [file_name(hd_no), file_name(sq_no), file_name(bd_no)]
             if any(name.upper() not in entries for name in names):
@@ -189,7 +194,27 @@ def main() -> None:
                 outfile = wav.name
         else:
             outfile = wav.name
-        manifest[str(bgm_id)] = {"file": outfile, **info}
+        entry = {"file": outfile, **info}
+        # Split at the CSL loop points so playback can repeat only the loop
+        # body instead of the intro too.
+        if info.get("loop_start") is not None and info.get("loop_end") is not None:
+            start = int(info["loop_start"] * args.rate)
+            end = min(len(pcm), int(info["loop_end"] * args.rate))
+            if start > 0 and end > start:
+                for suffix, part in (("intro", pcm[:start]), ("loop", pcm[start:end])):
+                    part_stem = f"{stem}_{suffix}"
+                    part_wav = args.out / f"{part_stem}.wav"
+                    write_wav(part_wav, part, args.rate, peak=peak)
+                    if args.format == "ogg":
+                        part_ogg = args.out / f"{part_stem}.ogg"
+                        if to_ogg(part_wav, part_ogg):
+                            part_wav.unlink(missing_ok=True)
+                            entry[suffix] = part_ogg.name
+                        else:
+                            entry[suffix] = part_wav.name
+                    else:
+                        entry[suffix] = part_wav.name
+        manifest[str(bgm_id)] = entry
 
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"wrote {len(rendered)} BGM tracks to {args.out}")

@@ -69,8 +69,9 @@ Known regressions and visible issues first, then the remaining shell work:
 - [x] CSL HD/SQ/BD parser + VAG ADPCM synthesiser -> OGG (`tools/iecs.py`,
       `tools/render_bgm.py`).
 - [x] Play/stop BGM at `op 0x13` / `op 0x14`.
-- [ ] Use the original loop points (intro + loop body) instead of looping the
-      whole rendered file.
+- [x] Use the original loop points: each track is split into intro and loop
+      files and the loop body is queued (`render_bgm.py` writes `_intro`/`_loop`
+      from the CSL markers).
 - [ ] Recreate the SPU2 ADSR envelopes for closer note articulation.
 - [x] Drive the mouth from `LOC_RSYNC_R00` per-voice sync data: 60 Hz u16
       amplitude envelopes from `A000\A01B` (`tools/rsync_extract.py`).
