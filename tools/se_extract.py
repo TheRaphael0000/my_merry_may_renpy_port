@@ -51,6 +51,17 @@ def to_ogg(wav: Path, ogg: Path) -> bool:
     return True
 
 
+def fade_edges(pcm: np.ndarray, rate: int) -> np.ndarray:
+    """Short fades so a one-shot starts and ends at zero (no click/pop)."""
+    fade_in = min(len(pcm), max(1, round(rate * 0.0015)))
+    fade_out = min(len(pcm), max(1, round(rate * 0.005)))
+    if fade_in:
+        pcm[:fade_in] *= np.linspace(0.0, 1.0, fade_in)
+    if fade_out:
+        pcm[-fade_out:] *= np.linspace(1.0, 0.0, fade_out)
+    return pcm
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--iso", type=Path, required=True)
@@ -69,11 +80,18 @@ def main() -> None:
     for index, vag in enumerate(bank.vags):
         end = vag.end if vag.end is not None else len(bd)
         try:
-            pcm, _flags = iecs.decode_vag(bd[vag.offset : end])
+            pcm, flags = iecs.decode_vag(bd[vag.offset : end])
         except Exception as exc:
             print(f"se {index}: {exc}; skipped")
             continue
+        # Drop the end-marker frame, which decodes to a DC block; leaving it in
+        # produces an audible pop when the sound stops.
+        pcm, _loop_start, _loop_end = iecs.vag_playable(pcm, flags, vag.loop)
+        if not len(pcm):
+            print(f"se {index}: empty after trimming; skipped")
+            continue
         rate = vag.rate or 48000
+        pcm = fade_edges(pcm, rate)
         wav = args.out / f"se_{index:02d}.wav"
         write_wav(wav, pcm, rate)
         ogg = args.out / f"se_{index:02d}.ogg"
