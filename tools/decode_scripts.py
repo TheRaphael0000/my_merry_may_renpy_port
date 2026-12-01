@@ -40,7 +40,7 @@ PROGRAM_BLOCKS = 18
 # handler; the values below were cross-checked by requiring a clean linear parse
 # of the first scene.  See docs/opcode-map.md.
 OPCODE_LENGTHS: dict[int, int] = {
-    0x00: 3, 0x01: 4, 0x02: 4, 0x03: 4, 0x04: 3, 0x05: 3, 0x06: 4,
+    0x00: 3, 0x01: 4, 0x02: 4, 0x03: 2, 0x04: 3, 0x05: 3, 0x06: 4,
     0x07: 2, 0x08: 2, 0x09: 3, 0x0A: 3, 0x0B: 2, 0x0C: 2, 0x0D: 3,
     0x0F: 3, 0x10: 2, 0x12: 2, 0x13: 2, 0x14: 2, 0x15: 4, 0x16: 1,
     0x17: 4, 0x1E: 2,
@@ -145,12 +145,14 @@ def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
         v &= 0xFFFF
         return v - 0x10000 if v & 0x8000 else v
 
-    if op in (0x02, 0x03):  # BgFadeOn/BgFadeOff: cg id in operand[1]
+    if op == 0x02:  # BgFadeOn: cg id in operand[1]
         return {
             "bg_id": operands[1] & 0xFFFF,
             "fade": operands[0],
             "mode": operands[2] if len(operands) > 2 else None,
         }
+    if op == 0x03:  # BgFadeOff: single operand
+        return {"fade": operands[0]}
     if op in (0x04, 0x05):  # CharDispOn/Off
         return {
             "char_id": operands[0] & 0xFFFF,
