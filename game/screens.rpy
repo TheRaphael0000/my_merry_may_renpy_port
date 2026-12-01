@@ -174,16 +174,16 @@ screen main_menu():
         else:
             key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), SetScreenVariable("started", False)]
             $ menu_items = [
-                ("New Game", Start()),
-                ("Continue", Show("continue_menu")),
-                ("Extra", Show("extra_menu")),
-                ("Settings", Show("preferences")),
+                ("New Game", Start(), False),
+                ("Continue", Show("continue_menu"), True),
+                ("Extra", Show("extra_menu"), True),
+                ("Settings", Show("preferences"), False),
             ]
             vbox:
                 xpos 44
                 ypos 200
                 spacing 2
-                for index, (label, act) in enumerate(menu_items):
+                for index, (label, act, has_sub) in enumerate(menu_items):
                     button:
                         action act
                         hovered SetScreenVariable("menu_focus", index)
@@ -194,7 +194,8 @@ screen main_menu():
                                 xsize 260
                                 ysize 30
                                 text label style "title_menu_text" color ("#ff9fce" if menu_focus == index else "#000000") yalign 0.5
-                                text "▶" size 14 color ("#ff9fce" if menu_focus == index else "#000000") outlines [(2, "#ffffff", 0, 0)] xalign 1.0 yalign 0.5
+                                if has_sub:
+                                    text "▶" size 14 color ("#ff9fce" if menu_focus == index else "#000000") outlines [(2, "#ffffff", 0, 0)] xalign 1.0 yalign 0.5
                             if menu_focus == index:
                                 add Solid("#f0a0c8") xsize 260 ysize 4
 
@@ -226,7 +227,6 @@ screen continue_menu():
                         xsize 240
                         ysize 30
                         text label style "title_menu_text" color ("#ff9fce" if focus == index else "#000000") yalign 0.5
-                        text "▶" size 14 color ("#ff9fce" if focus == index else "#000000") outlines [(2, "#ffffff", 0, 0)] xalign 1.0 yalign 0.5
                     if focus == index:
                         add Solid("#f0a0c8") xsize 240 ysize 4
 
@@ -257,7 +257,6 @@ screen extra_menu():
                         xsize 240
                         ysize 30
                         text label style "title_menu_text" color ("#ff9fce" if focus == index else "#000000") yalign 0.5
-                        text "▶" size 14 color ("#ff9fce" if focus == index else "#000000") outlines [(2, "#ffffff", 0, 0)] xalign 1.0 yalign 0.5
                     if focus == index:
                         add Solid("#f0a0c8") xsize 240 ysize 4
 
