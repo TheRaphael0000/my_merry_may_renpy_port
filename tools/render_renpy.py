@@ -32,6 +32,9 @@ SCREEN_W = 640
 SCREEN_H = 480
 CHAR_FRAME = 512
 CHAR_SCALE = 0.9
+# Most sprites have transparent margins; scale each one so the visible artwork
+# fills the screen height instead of scaling the 512 px frame blindly.
+CHAR_TARGET_HEIGHT = 470.0
 CHAR_GAP = 6
 
 
@@ -143,17 +146,23 @@ def layout_characters(
 
     widths = {}
     boxes = {}
+    base_zoom = {}
     for cid, sprite in char_state.items():
         info = (char_manifest or {}).get(str(sprite)) or {}
         box = info.get("bbox")
         boxes[cid] = box or [0, 0, CHAR_FRAME, CHAR_FRAME]
         widths[cid] = (char_widths or {}).get(cid) or float(boxes[cid][2] - boxes[cid][0])
+        content_height = float(boxes[cid][3] - boxes[cid][1])
+        if box and content_height > 0:
+            base_zoom[cid] = min(1.35, max(0.8, CHAR_TARGET_HEIGHT / content_height))
+        else:
+            base_zoom[cid] = CHAR_SCALE
 
     order = sorted(char_state, key=lambda c: (char_pos.get(c, 320), c))
     desired = [float(char_pos.get(c, 320)) for c in order]
 
-    def solve(zoom: float) -> list[float] | None:
-        half = [widths[c] * zoom / 2 for c in order]
+    def solve(zooms: dict[int, float]) -> list[float] | None:
+        half = [widths[c] * zooms[c] / 2 for c in order]
         centres = list(desired)
         for _ in range(200):
             moved = False
@@ -188,22 +197,22 @@ def layout_characters(
         # rather than shrinking everyone.
         return centres if inside and (spaced or len(order) > 2) else None
 
-    zoom = CHAR_SCALE
-    centres = solve(zoom)
+    zooms = {c: base_zoom[c] for c in order}
+    centres = solve(zooms)
     if centres is None:
-        # Shrink exactly as far as needed for the group to fit.
-        zoom = min(
-            zoom,
-            (SCREEN_W - CHAR_GAP * (len(order) - 1)) / sum(widths.values()) * 0.999,
-        )
-        centres = solve(zoom)
+        # Shrink the whole group by one common factor until it fits.
+        total = sum(widths[c] * zooms[c] for c in order)
+        factor = (SCREEN_W - CHAR_GAP * (len(order) - 1)) / total * 0.999
+        for c in order:
+            zooms[c] *= factor
+        centres = solve(zooms)
     if centres is None:  # extremely defensive fallback
         centres = [SCREEN_W / 2] * len(order)
 
     layout = {}
     for cid, centre in zip(order, centres):
         content_cx = (boxes[cid][0] + boxes[cid][2]) / 2
-        layout[cid] = (centre - content_cx * zoom, zoom)
+        layout[cid] = (centre - content_cx * zooms[cid], zooms[cid])
     return layout
 
 
@@ -616,7 +625,7 @@ def render(
                 note_sprite(char_id, sprite)
                 emit_chars()
                 if changing:
-                    lines.append("    with Dissolve(0.15)")
+                    lines.append("    with Dissolve(0.5)")
             else:
                 lines.append(f"    # character sprite {sprite} not extracted")
             i += 1

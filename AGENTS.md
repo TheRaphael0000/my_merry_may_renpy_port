@@ -179,10 +179,11 @@ All eight programmes (O0..O7) decode and render end to end.
   12 Hz flap when a voice has no sync data).
 - **Playtest fixes (2026-12-01):** ADV text uses a fixed 584x139 box at (28,308)
   with the speaker inline and quoted (`Hitoe: "..."`), and pages at 200 chars on
-  word boundaries. Sprites draw at 0.9 scale and crossfade (`Dissolve(0.15)`)
-  on expression changes. CG id 0 fades to black instead of showing `cg_000`,
-  and `op 0x2E` UV rectangles are cropped/scaled to the screen for the scripted
-  CG zooms. Choices use a 387 px minimum width and the top `A001` diamond.
+  word boundaries. Sprites are scaled per character so the visible artwork is
+  470 px tall, and crossfade over 0.5 s on expression changes. CG id 0 fades to
+  black instead of showing `cg_000`, and `op 0x2E` UV rectangles are
+  cropped/scaled to the screen for the scripted CG zooms. Choices use a 360 px
+  minimum width and the top `A001` diamond.
 - **Title screen (2026-12-01, first pass):** `main_menu` opens on a Press Start
   stage: `cg_339_00` (or `cg_340_00` when `persistent.game_cleared`), the large
   My Merry May logo cropped from `A000\A007` at top right, a ©KID line at the

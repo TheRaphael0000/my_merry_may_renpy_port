@@ -238,6 +238,11 @@ Match the reference `load_menu.png` / `save_menu.png` (and the existing
 Reproduce the scripted movement/animation the renderer currently snaps or
 ignores (the original's "movements"), using the ISO opcodes:
 
+- [ ] CG camera movements: the original pans/scans/zooms the camera over CGs;
+      the port shows them static except the op 0x2E crop. Reproduce the
+      scripted camera paths.
+- [ ] Character-sprite movements: the original animates entrances/exits and
+      position/scale paths; the port mostly snaps. Reproduce them.
 - [ ] `ChrPos0Auto` (op 0x38): animate character horizontal moves at the
       scripted speed instead of teleporting (`ChrPos0` 0x3F stays instant).
 - [ ] `ChrSclAuto` (0x3D), `ChrDspw` (0x40) and `ViewBgChar` (0x3C): original
@@ -249,6 +254,9 @@ ignores (the original's "movements"), using the ISO opcodes:
       instead of a single generic `fade`.
 - [ ] Screen effects: `PlusEffect` (0x15/0x16/0x70), `Yurashi` (0x17), filters
       (0x34/0x35), `EffectMMM` (0x5A), flashes and shakes.
+- [ ] Reproduce the original screen blackout when a character closes their
+      eyes: the ISO darkens the whole screen, while the port only crossfades
+      the sprite. Find the triggering sprite/effect and reproduce it.
 - [x] Movies (op 0x3A): play the original A240/A241 clip with
       `renpy.movie_cutscene` (the opening uses A241).
 - [ ] The opening movie is silent: the MPEG clips have no audio stream. Find
