@@ -124,6 +124,42 @@ def write_textbox_frames(out_dir: Path) -> None:
     print(f"textbox frames -> {out_dir}")
 
 
+# The selection marker used by the choice list lives in the UI sprite sheet
+# A000\A001.  This box is the middle star/diamond of that sheet.
+GEM_BOX = (67, 38, 93, 59)
+
+
+def write_choice_gems(iso_path: Path, out_dir: Path) -> None:
+    """Crop the choice marker from A000\\A001 and tint it per window colour."""
+    import colorsys
+
+    from PIL import Image
+
+    with ISO9660(iso_path) as iso:
+        entries = {e.path.upper(): e for e in iso.list_files()}
+        entry = entries.get("A000\\A001.")
+        if entry is None:
+            print("choice gem A000\\A001. not found; skipping")
+            return
+        blob = iso.read_file(entry)
+    sheet = decode_entry(blob)[0].convert("RGBA")
+    gem = sheet.crop(GEM_BOX)
+    alpha = gem.getchannel("A")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, (r, g, b) in TEXTBOX_PALETTE.items():
+        hue, sat, _value = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+        h, s, v = gem.convert("RGB").convert("HSV").split()
+        h = Image.new("L", gem.size, round(hue * 255))
+        # The marker is already saturated; push it towards the accent colour
+        # without touching the white sparkle (low saturation).
+        s = s.point(lambda x: min(255, round(x * min(1.0, sat * 2.2))))
+        tinted = Image.merge("HSV", (h, s, v)).convert("RGBA")
+        tinted.putalpha(alpha)
+        tinted.save(out_dir / f"choice_gem_{name}.png")
+    print(f"choice gems -> {out_dir}")
+
+
 def copy_assets(src: Path, dst: Path, pattern: str) -> int:
     dst.mkdir(parents=True, exist_ok=True)
     files = sorted(src.glob(pattern))
@@ -256,6 +292,7 @@ def main() -> None:
         n_bgm = copy_assets(work / "converted" / "bgm", game / "assets" / "bgm", "*.ogg")
     extract_menu_backdrop(iso, game / "assets" / "images" / "menu" / "menu_bg.png")
     write_textbox_frames(game / "assets" / "images" / "menu")
+    write_choice_gems(iso, game / "assets" / "images" / "menu")
 
     # 6. optional Ren'Py check / launch
     print("\n[6/6] done")

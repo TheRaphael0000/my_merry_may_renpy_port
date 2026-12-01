@@ -30,10 +30,17 @@ style menu_button_text is button_text:
 
 
 default persistent.textbox_alpha = 0.75
-default persistent.textbox_color = "black"
+default persistent.textbox_color = "blue"
+default persistent.textbox_theme = 2
 default persistent.seen_cgs = set()
 
 init python:
+    # The original game's default window colour is Blue.  One-time migration
+    # for installs that already stored the old Black default.
+    if (getattr(persistent, "textbox_theme", 0) or 0) < 2:
+        persistent.textbox_color = "blue"
+        persistent.textbox_theme = 2
+
     # The original game's message-window accent colours.  ``objSerihuWindow``
     # reads ``game_system[0] & 0xf`` and doubles the value when drawing, so
     # these are the half-scale palette entries behind OptWinColMsg's four
@@ -47,9 +54,9 @@ init python:
     ]
 
     def textbox_background():
-        wanted = (persistent.textbox_color or "black").lower()
+        wanted = (persistent.textbox_color or "blue").lower()
         if not any(label.lower() == wanted for label, _ in TEXTBOX_COLORS):
-            wanted = "black"
+            wanted = "blue"
         alpha = persistent.textbox_alpha
         if alpha is None:
             alpha = 0.75
@@ -57,6 +64,12 @@ init python:
             Frame("assets/images/menu/textbox_%s.png" % wanted, 12, 12),
             alpha=alpha,
         )
+
+    def choice_gem():
+        wanted = (persistent.textbox_color or "blue").lower()
+        if not any(label.lower() == wanted for label, _ in TEXTBOX_COLORS):
+            wanted = "blue"
+        return "assets/images/menu/choice_gem_%s.png" % wanted
 
     def mark_cg_seen(cg_id):
         seen = persistent.seen_cgs
@@ -255,10 +268,13 @@ screen say(who, what):
         id "window"
         background textbox_background()
         xalign 0.5
-        yalign 1.0
-        xsize 620
-        yminimum 80
-        padding (16, 10)
+        xsize 600
+        # The original ADV window is raised from the bottom edge, leaving a
+        # strip of the scene visible below it.
+        yanchor 1.0
+        ypos 389
+        yminimum 85
+        padding (18, 10)
         vbox:
             spacing 2
             if who is not None:
@@ -320,19 +336,43 @@ screen controls():
 
 
 screen choice(items):
-    # In-game choices use the same frame and centred layout as the pause menu,
-    # but the window shrinks to fit the longest answer.
-    on "show" action Hide("say")
+    # The original shows the choice list in the same window frame as the
+    # dialogue box, just above it, with diamond markers on the focused answer.
+    default focused = 0
     window:
         background textbox_background()
         xalign 0.5
-        yalign 0.5
+        yanchor 1.0
+        ypos 245
+        xminimum 380
         xmaximum 460
-        padding (26, 20)
+        padding (14, 10)
         vbox:
-            spacing 10
-            for i in items:
-                textbutton i.caption action i.action style "menu_button"
+            xalign 0.5
+            spacing 4
+            for index, i in enumerate(items):
+                button:
+                    action i.action
+                    xalign 0.5
+                    style "menu_button"
+                    hovered SetScreenVariable("focused", index)
+                    unhovered SetScreenVariable("focused", -1)
+                    hbox:
+                        spacing 6
+                        if focused == index:
+                            add choice_gem() xysize (18, 15) yalign 0.5
+                        else:
+                            null width 18
+                        text i.caption:
+                            style "menu_button_text"
+                            size 18
+                            color ("#ffffff" if focused == index else "#c8cce0")
+                            text_align 0.5
+                            yalign 0.5
+                        if focused == index:
+                            add choice_gem() xysize (18, 15) yalign 0.5
+                        else:
+                            null width 18
 
 
 screen custom_file_slots(title):

@@ -31,6 +31,8 @@ pause-menu shell described in M5.
       textbox opacity/colour and fullscreen.
 - [x] CG gallery of seen event CGs (`cgf3m`), reachable from the main and pause
       menus.
+- [x] Original dialogue-box position (raised off the bottom edge) and the choice
+      layout (blue default window, list above the box, focused-answer diamonds).
 - [x] Ren'Py 8.6.2 lint clean; launch without traceback.
 
 ## Milestones
