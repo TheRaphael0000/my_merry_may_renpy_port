@@ -212,6 +212,26 @@ Match the reference `load_menu.png` / `save_menu.png` (and the existing
 - [ ] Reuse the ISO menu art/frames and the original window/text style instead
       of the current plain grid.
 
+### M9 - Original motion and transitions
+
+Reproduce the scripted movement/animation the renderer currently snaps or
+ignores (the original's "movements"), using the ISO opcodes:
+
+- [ ] `ChrPos0Auto` (op 0x38): animate character horizontal moves at the
+      scripted speed instead of teleporting (`ChrPos0` 0x3F stays instant).
+- [ ] `ChrSclAuto` (0x3D), `ChrDspw` (0x40) and `ViewBgChar` (0x3C): original
+      scaling/entrance variants.
+- [ ] `CgMove` (0x10): pan/zoom/slide event CGs exactly as scripted.
+- [ ] `BgUvAuto` / `BgUvSet` / `BgUvSave` (0x31/0x6D/0x37): background UV
+      pans and saved UV states.
+- [ ] Background/CG fades: use the scripted duration/type (0x02/0x03/0x43/0x44)
+      instead of a single generic `fade`.
+- [ ] Screen effects: `PlusEffect` (0x15/0x16/0x70), `Yurashi` (0x17), filters
+      (0x34/0x35), `EffectMMM` (0x5A), flashes and shakes.
+- [ ] Movies (op 0x3A): play the MPEG clips with the original timing and
+      cancellation, then restore the scene.
+- [ ] Title animation (see M5) and the menu transition motion.
+
 ## Technical notes
 
 - Overlays: `prog_read(n)` loads `cdrom0:\OLM\O%x.;1`; `O0` is the prologue,
