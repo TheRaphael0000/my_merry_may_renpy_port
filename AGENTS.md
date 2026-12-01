@@ -41,6 +41,10 @@ reflect the hack's modifications; do not assume stock KID behavior.
 - Rebuild + verify loop (no ISO re-extraction needed):
   `python build.py --iso MyMerryMay_EN.iso --reuse-assets --programs 0-7`, then
   `python start.py --lint` (expect `58 menus, 1,357 images, 13 screens`).
+- Distribution build (needs the full SDK with its `launcher` project):
+  `python build.py --iso MyMerryMay_EN.iso --reuse-assets --build` writes
+  platform packages to `dist/`; `--build-package pc` selects one package and
+  `--build-dest DIR` changes the output directory.
 
 ## ISO facts (read-only analysis)
 - `MyMerryMay_EN.iso` = 1,742,536,704 bytes; volume `MY_MERRY_MAY`; boot

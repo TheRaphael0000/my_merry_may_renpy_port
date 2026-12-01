@@ -40,8 +40,12 @@ External tools: `ffmpeg` must be on `PATH` (voice OGG encoding).
 python build.py --iso MyMerryMay_EN.iso
 
 # optional: run Ren'Py lint or launch, reusing the built assets
-python build.py --iso MyMerryMay_EN.iso --reuse-assets --lint --renpy <path-to-renpy.exe>
-python build.py --iso MyMerryMay_EN.iso --reuse-assets --run  --renpy <path-to-renpy.exe>
+python build.py --iso MyMerryMay_EN.iso --reuse-assets --lint
+python build.py --iso MyMerryMay_EN.iso --reuse-assets --run
+
+# package a distributable copy (Ren'Py SDK launcher required; writes dist/)
+python build.py --iso MyMerryMay_EN.iso --reuse-assets --build
+python build.py --iso MyMerryMay_EN.iso --reuse-assets --build --build-package pc
 
 # or launch/lint directly (finds the SDK via --renpy, RENPY_SDK, PATH,
 # or a sibling ../renpy-8.6.2-sdk)
@@ -53,6 +57,13 @@ python start.py --lint
 `--programs 0,1,2` to build more, `--skip-voices` to omit voices, and
 `--reuse-assets` to skip re-extraction on iterative builds. The individual
 converters under `tools/` remain available for debugging.
+
+`--build` packages the finished project with Ren'Py's `distribute` command,
+using the launcher that ships with the SDK. It writes to `dist/` by default
+(`--build-dest DIR` to change it) and builds every platform package unless
+`--build-package` names one or more of `pc`, `win`, `linux`, `mac` or `market`.
+The packaged build contains the extracted assets, so keep it local unless you
+have the rights to distribute them.
 
 `game/script.rpy` jumps to `o0p0b00` (the real opening in `OLM\O0`). See `docs/`
 for the reverse-engineering notes behind each conversion.

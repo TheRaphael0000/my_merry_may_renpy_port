@@ -298,4 +298,7 @@ python build.py --iso MyMerryMay_EN.iso
 ```
 
 `--reuse-assets` skips re-extraction; `--programs`, `--skip-voices`,
-`--skip-bgm`, `--lint` and `--run` are available. `ffmpeg` must be on `PATH`.
+`--skip-bgm`, `--lint`, `--run` and `--build` are available. `ffmpeg` must be on
+`PATH`. `--build` packages the finished game with the SDK's `distribute`
+command (to `dist/` by default; `--build-dest` and `--build-package` override
+the target directory and packages).

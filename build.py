@@ -9,9 +9,10 @@ Examples:
     python build.py --iso MyMerryMay_EN.iso
     python build.py --iso MyMerryMay_EN.iso --run --renpy renpy
     python build.py --iso MyMerryMay_EN.iso --programs 0,1,2
+    python build.py --iso MyMerryMay_EN.iso --reuse-assets --build
 
 Requires Python 3.13, Pillow, and ``ffmpeg`` on PATH (for OGG voice encoding).
-The Ren'Py SDK is only needed for ``--run``/``--lint``.
+The Ren'Py SDK is only needed for ``--run``/``--lint``/``--build``.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ sys.path.insert(0, str(TOOLS))
 
 from iso9660 import ISO9660  # noqa: E402
 from cg_extract import decode_entry  # noqa: E402
+from start import find_renpy  # noqa: E402
 
 # Programme 0 is the O0 prologue; its scene labels are named o0p0bNN.
 PROGRAM_PREFIX = {0: "o0p"}
@@ -59,6 +61,45 @@ def run_exe(exe: Path | str, *args: object) -> None:
     cmd = [str(exe), *map(str, args)]
     print("+", " ".join(cmd))
     subprocess.run(cmd, check=True, cwd=ROOT)
+
+
+def find_launcher(renpy_exe: Path) -> Path:
+    """Find the SDK's launcher project, which provides ``distribute``.
+
+    The game itself does not register the packaging command; it lives in the
+    launcher project shipped next to ``renpy.exe``.
+    """
+    exe = renpy_exe.resolve()
+    for base in (exe.parent, exe.parent.parent):
+        candidate = base / "launcher"
+        if (candidate / "game").is_dir():
+            return candidate
+    raise SystemExit(
+        f"Ren'Py launcher not found next to {exe}; --build needs a full SDK "
+        "(the launcher project must contain game/)."
+    )
+
+
+def distribute(
+    renpy_exe: Path,
+    project: Path,
+    destination: Path,
+    packages: list[str] | None,
+) -> None:
+    """Package the project with Ren'Py's ``distribute`` command."""
+    launcher = find_launcher(renpy_exe)
+    destination.mkdir(parents=True, exist_ok=True)
+    cmd: list[object] = [
+        renpy_exe,
+        launcher,
+        "distribute",
+        project,
+        "--destination",
+        destination,
+    ]
+    for package in packages or []:
+        cmd += ["--package", package]
+    run_exe(*cmd)
 
 
 def extract_files(iso_path: Path, out_dir: Path, names: list[str]) -> None:
@@ -261,9 +302,29 @@ def main() -> None:
     parser.add_argument("--skip-voices", action="store_true", help="skip voice extraction")
     parser.add_argument("--skip-bgm", action="store_true", help="skip BGM rendering")
     parser.add_argument("--reuse-assets", action="store_true", help="skip extraction if manifests already exist")
-    parser.add_argument("--renpy", type=Path, help="Ren'Py executable (for --run/--lint)")
+    parser.add_argument("--renpy", type=Path, help="Ren'Py executable (for --run/--lint/--build)")
     parser.add_argument("--lint", action="store_true", help="run Ren'Py lint after building")
     parser.add_argument("--run", action="store_true", help="launch the game after building")
+    parser.add_argument(
+        "--build",
+        "--distribute",
+        dest="build",
+        action="store_true",
+        help="package the game with Ren'Py's distribute command after building",
+    )
+    parser.add_argument(
+        "--build-dest",
+        type=Path,
+        default=ROOT / "dist",
+        help="output directory for --build (default: dist/)",
+    )
+    parser.add_argument(
+        "--build-package",
+        action="append",
+        metavar="PACKAGE",
+        help="package(s) for --build: pc, win, linux, mac or market "
+        "(repeatable; default: all non-hidden packages)",
+    )
     args = parser.parse_args()
 
     iso = args.iso.resolve()
@@ -407,13 +468,15 @@ def main() -> None:
         f"  backgrounds: {n_bg}   character frames: {n_ch}   voices: {n_vo}   "
         f"bgm tracks: {n_bgm}   sound effects: {n_se}"
     )
-    if args.lint or args.run:
-        if args.renpy is None:
-            raise SystemExit("--lint/--run require --renpy <path to renpy.exe>")
+    if args.lint or args.run or args.build:
+        renpy_exe = find_renpy(args.renpy)
         if args.lint:
-            run_exe(args.renpy, game.parent, "lint")
+            run_exe(renpy_exe, game.parent, "lint")
+        if args.build:
+            print(f"\n[build] packaging the game into {args.build_dest}")
+            distribute(renpy_exe, game.parent, args.build_dest.resolve(), args.build_package)
         if args.run:
-            run_exe(args.renpy, game.parent)
+            run_exe(renpy_exe, game.parent)
 
 
 if __name__ == "__main__":
