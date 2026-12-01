@@ -18,6 +18,13 @@ style menu_label is text:
     color "#ffffff"
     outlines [(2, "#000000", 0, 0)]
 
+# Original menu SEs: 0x8140 (cursor move) and 0x8100 (confirm/select),
+# extracted from the common SE bank A040/A041/A042 by tools/se_extract.py.
+# Defined on the base button style so every menu/choice/confirm button gets them.
+style button:
+    hover_sound "assets/se/se_01.ogg"
+    activate_sound "assets/se/se_02.ogg"
+
 style menu_button is button:
     padding (10, 3)
 

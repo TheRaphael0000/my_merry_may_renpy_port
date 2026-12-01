@@ -172,6 +172,12 @@ All eight programmes (O0..O7) decode and render end to end.
   `controls` is a basic Ren'Py bindings screen. Quit Game opens a small
   original-style confirmation (glow bar on the focused answer) and returns to
   the main menu on Yes.
+- **Menu sound effects (2026-12-01):** the common SE bank is `vab_data[0]` =
+  A040 (HD) + A041 (SQ) + A042 (VAG); `tools/se_extract.py` decodes all 15 VAG
+  one-shots to `assets/se/se_00..14.ogg`. `SetSE` ids found in the menu code:
+  0x8140 cursor move, 0x8100 confirm/select, 0x8200 cancel, 0x8380 error.
+  `style button` (inherited by `menu_button`) plays `se_01` on hover/focus and
+  `se_02` on activate (provisional mapping; confirm by ear).
 - **Choice menus (2026-12-01):** `screen choice` uses the same frame, sits
   centred just above the dialogue box (bottom at y=245, min width 380, max 460),
   keeps the previous line visible, centres each answer at size 18, and shows the

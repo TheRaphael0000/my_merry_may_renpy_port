@@ -234,7 +234,7 @@ def main() -> None:
         )
 
     # 3. decode assets
-    print("\n[3/6] decoding backgrounds, sprites, characters and voices")
+    print("\n[3/6] decoding backgrounds, sprites, characters, voices and SEs")
     have_assets = (
         (work / "converted" / "cg" / "manifest.json").exists()
         and (work / "converted" / "characters" / "manifest.json").exists()
@@ -273,6 +273,10 @@ def main() -> None:
                 "--format", "ogg",
             )
 
+    # The common SE bank is small; always (re)extract it so the menus have
+    # their cursor/confirm sounds even with --reuse-assets.
+    run_script(TOOLS / "se_extract.py", "--iso", iso, "--out", work / "converted" / "se")
+
     # 4. final scene build with all manifests
     print("\n[4/6] generating scenes")
     manifests = [
@@ -309,13 +313,17 @@ def main() -> None:
     n_bgm = 0
     if not args.skip_bgm:
         n_bgm = copy_assets(work / "converted" / "bgm", game / "assets" / "bgm", "*.ogg")
+    n_se = copy_assets(work / "converted" / "se", game / "assets" / "se", "*.ogg")
     extract_menu_backdrop(iso, game / "assets" / "images" / "menu" / "menu_bg.png")
     write_textbox_frames(game / "assets" / "images" / "menu")
     write_choice_gems(iso, game / "assets" / "images" / "menu")
 
     # 6. optional Ren'Py check / launch
     print("\n[6/6] done")
-    print(f"  backgrounds: {n_bg}   character frames: {n_ch}   voices: {n_vo}   bgm tracks: {n_bgm}")
+    print(
+        f"  backgrounds: {n_bg}   character frames: {n_ch}   voices: {n_vo}   "
+        f"bgm tracks: {n_bgm}   sound effects: {n_se}"
+    )
     if args.lint or args.run:
         if args.renpy is None:
             raise SystemExit("--lint/--run require --renpy <path to renpy.exe>")

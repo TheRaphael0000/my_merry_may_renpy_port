@@ -104,10 +104,16 @@ pause-menu shell described in M5.
 
 ### M6 - Sound design
 
-- [ ] Reuse the original game's menu sounds: play the cursor-move sound when
-      the selection moves with the arrow keys, and the confirm/select sound
-      when an option is chosen. Locate the SE ids in the original menu code /
-      `SeSta` calls, extract them and wire them to the port's menus.
+- [x] Extract the original common SE bank (`vab_data[0]` = A040/A041/A042) to
+      15 OGG one-shots (`tools/se_extract.py`).
+- [x] Play the original cursor-move SE when a menu button gains focus and the
+      confirm/select SE when it is activated (`style menu_button` hover/activate
+      sounds), covering the pause, title and choice menus.
+- [ ] Verify the SE-id → sample mapping by ear: 0x8140 is the cursor move and
+      0x8100 the confirm; the port currently maps them to `se_01` / `se_02`.
+      Swap them (or another sample) if they do not match the original.
+- [ ] Wire the remaining fixed menu ids: 0x8200 (cancel/back) and 0x8380
+      (error/blocked).
 
 ### M7 - Playtest fixes
 
