@@ -401,6 +401,7 @@ def render(
     lines.append(f"# Scene: {scene.get('scene', label)}")
     lines.append(f"label {label}:")
     lines.append("    scene black")
+    lines.append("    $ nvl_active = False")
     lines.append("")
 
     pending_choices: list[tuple[int, str | None]] = []
@@ -512,12 +513,14 @@ def render(
         if op == 0x33:  # sdWndDisp: 0 hides the ADV window (NVL), 1 restores it
             hide = node["operands"][0] == 0
             if hide and not nvl_mode:
+                lines.append("    $ nvl_active = True")
                 lines.append("    nvl clear")
                 nvl_mode = True
             elif not hide and nvl_mode:
                 if nvl_page_active:
                     flush_nvl_page()
                     nvl_page_active = False
+                lines.append("    $ nvl_active = False")
                 lines.append("    nvl clear")
                 nvl_mode = False
             i += 1

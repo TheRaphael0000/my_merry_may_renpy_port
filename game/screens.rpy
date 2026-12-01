@@ -65,6 +65,7 @@ default persistent.textbox_alpha = 0.75
 default persistent.textbox_color = "blue"
 default persistent.textbox_theme = 2
 default persistent.game_cleared = False
+default nvl_active = False
 default persistent.seen_cgs = set()
 
 init python:
@@ -448,6 +449,8 @@ screen custom_pause():
     tag menu
     on "show" action Play("sound", "assets/se/pause_open.ogg")
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
+    if nvl_active:
+        add Solid("#00000099")
     # The original pause menu sits on the live scene (no dimmed backdrop) and
     # uses the same rounded message-window frame as the dialogue box, with a
     # small, tight button list just above where the textbox sits.
