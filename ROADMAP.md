@@ -39,17 +39,20 @@ except the title screen, pause shell and load/save layout in M5/M8.
 
 ## Suggested order
 
-Known regressions and visible issues first, then the remaining shell work:
-
-1. Menu regressions: choice window size, Quick Load confirmation, Quit popup
-   size/highlight, settings two-column layout.
-2. NVL presentation (backdrop alpha, typography, page indicators).
-3. Title shell: animated `cg_331..338` sequence, Esc/right-click back to the
-   Press Start stage, completion flag setter.
-4. Original load/save design (M8).
-5. Audio/presentation polish: BGM loop points + ADSR, `ChrSclAuto`/`ChrDspw`,
-   font selection.
-6. Robustness (coverage checker, clear errors, docs) and a full read-through.
+1. **Full read-through** and fix any crash/missing content; set
+   `persistent.game_cleared` when an ending is reached. This is the core
+   promise of the port and the only way to catch route/scene-flow problems.
+2. **Coverage checker + clear errors** (M4): every referenced CG/BGM/voice/SE
+   must exist, and missing ISO/ffmpeg input should fail with a useful message.
+3. **Save/load integrity**: per-scene `save_name` titles, correct page/slot
+   mapping, and loading from the pause menu.
+4. **Title/NVL/save polish**: original fonts/positions, NVL page counter,
+   load/save footer hints (`Start/Indicate`, `Sort/Change`, `Window Off`).
+5. **Motion fidelity** (M9): `ChrSclAuto`/`ChrDspw`, `CgMove`, `BgUv*` and the
+   screen effects.
+6. **Audio fidelity** (M2): SPU2 ADSR/articulation.
+7. **M1 flags**: map `TitleFlagManage` if it gates routes (the 140 seen-scene
+   bits may also drive the completion variant).
 
 ## Milestones
 
