@@ -178,9 +178,10 @@ All eight programmes (O0..O7) decode and render end to end.
   `assets/voice/voice_sync.json` and `mouth_flap(sprite, voice_id)` opens the
   mouth while the envelope is above 12% of its peak (falls back to the old
   12 Hz flap when a voice has no sync data).
-- **NVL timing (2026-12-01):** `nvl_narrator` has `what_slow_cps=0` (instant),
-  each paragraph is followed by `with Dissolve(0.4)` and `pause 0.8`, and the
-  last paragraph of a page waits for a click.
+- **NVL timing (2026-12-01):** `nvl_dialogue` has `slow_cps 0` (instant), each
+  paragraph is followed by `pause 0.8`, and only the newest NVL entry fades in
+  over 0.4 s (`nvl_paragraph`) so the whole screen does not blink; the last
+  paragraph of a page waits for a click.
 - **Playtest fixes (2026-12-01):** ADV text uses a fixed 584x139 box at (28,308)
   with the speaker inline and quoted (`Hitoe: "..."`), and pages at 200 chars on
   word boundaries. Sprites are scaled per character so the visible artwork is

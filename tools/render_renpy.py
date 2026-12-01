@@ -385,7 +385,6 @@ def render(
             last = index == len(parts) - 1
             suffix = "" if last else "{nw}"
             lines.append(f'    nvl_narrator "{renpy_escape(part)}{suffix}"')
-            lines.append("    with Dissolve(0.4)")
             if not last:
                 lines.append("    pause 0.8")
     defined_labels = {

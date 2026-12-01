@@ -7,9 +7,14 @@
 define config.thumbnail_width = 160
 define config.thumbnail_height = 120
 
-# NVL paragraphs appear instantly (unlike the ADV typewriter) and are faded /
-# delayed one by one by the renderer.
-define nvl_narrator = Character(None, kind=nvl, what_slow_cps=0)
+# NVL paragraphs are shown instantly; the last paragraph fades in on the NVL
+# screen so the whole screen does not blink with a transition.
+style nvl_dialogue:
+    slow_cps 0
+
+transform nvl_paragraph:
+    alpha 0.0
+    linear 0.4 alpha 1.0
 
 init 999 python:
     # Enter the pause menu on right-click / Escape.
@@ -648,9 +653,11 @@ screen nvl(dialogue, items=None):
             ypos 44
             xsize 580
             spacing 10
-            for d in dialogue:
+            for index, d in enumerate(dialogue):
                 window:
                     id d.window_id
+                    if index == len(dialogue) - 1:
+                        at nvl_paragraph
                     if d.who is not None:
                         text d.who:
                             id d.who_id
