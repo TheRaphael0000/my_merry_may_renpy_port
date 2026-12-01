@@ -169,7 +169,9 @@ All eight programmes (O0..O7) decode and render end to end.
   in the same generated message-window frame as the dialogue box, sized like the
   original (220 px wide, bottom y=290) with a tight 16 px button list. Buttons:
   Save, Load, Quick Save, Quick Load, Options, Controls, Quit Game, Back;
-  `controls` is a basic Ren'Py bindings screen.
+  `controls` is a basic Ren'Py bindings screen. Quit Game opens a small
+  original-style confirmation (glow bar on the focused answer) and returns to
+  the main menu on Yes.
 - **Choice menus (2026-12-01):** `screen choice` uses the same frame, sits
   centred just above the dialogue box (bottom at y=245, min width 380, max 460),
   keeps the previous line visible, centres each answer at size 18, and shows the

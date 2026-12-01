@@ -128,6 +128,10 @@ def write_textbox_frames(out_dir: Path) -> None:
 # A000\A001.  This box is the middle star/diamond of that sheet.
 GEM_BOX = (67, 38, 93, 59)
 
+# The long horizontal flash at the bottom of the same sheet, used to highlight
+# the focused item in menus.
+GLOW_BOX = (32, 96, 176, 128)
+
 
 def write_choice_gems(iso_path: Path, out_dir: Path) -> None:
     """Crop the choice marker from A000\\A001 and tint it per window colour."""
@@ -158,6 +162,21 @@ def write_choice_gems(iso_path: Path, out_dir: Path) -> None:
         tinted.putalpha(alpha)
         tinted.save(out_dir / f"choice_gem_{name}.png")
     print(f"choice gems -> {out_dir}")
+
+    # The horizontal selection flash used behind the focused menu item.  Soften
+    # both ends so it reads as a glow rather than a cut-off strip.
+    from PIL import ImageChops
+
+    glow = sheet.crop(GLOW_BOX).convert("RGBA")
+    width, height = glow.size
+    ramp = Image.new("L", (width, 1))
+    for x in range(width):
+        edge = min(1.0, x / 18.0, (width - 1 - x) / 18.0)
+        ramp.putpixel((x, 0), round(255 * edge))
+    ramp = ramp.resize((width, height))
+    glow.putalpha(ImageChops.multiply(glow.getchannel("A"), ramp))
+    glow.save(out_dir / "choice_glow.png")
+    print(f"choice glow -> {out_dir / 'choice_glow.png'}")
 
 
 def copy_assets(src: Path, dst: Path, pattern: str) -> int:

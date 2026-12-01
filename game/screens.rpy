@@ -318,8 +318,45 @@ screen custom_pause():
             textbutton "Quick Load" action QuickLoad() style "pause_button"
             textbutton "Options" action ShowMenu("preferences") style "pause_button"
             textbutton "Controls" action ShowMenu("controls") style "pause_button"
-            textbutton "Quit Game" action Quit(confirm=True) style "pause_button"
+            textbutton "Quit Game" action Show("quit_confirm") style "pause_button"
             textbutton "Back" action Return() style "pause_button"
+
+
+screen quit_confirm():
+    # The original confirmation is a small window over the pause menu, with a
+    # glowing selection bar behind the focused answer.  "Yes" returns to the
+    # title screen (the pause menu's Quit Game, not the whole application).
+    modal True
+    zorder 50
+    default focused = 0
+    key "game_menu" action Hide("quit_confirm")
+    frame:
+        background textbox_background()
+        xalign 0.5
+        yanchor 0.0
+        ypos 96
+        xsize 240
+        padding (12, 8)
+        vbox:
+            text "Quit the game?" style "menu_button_text" size 16 xalign 0.5
+            button:
+                action MainMenu(confirm=False)
+                xfill True
+                hovered SetScreenVariable("focused", 0)
+                fixed:
+                    xfill True
+                    if focused == 0:
+                        add "assets/images/menu/choice_glow.png" xysize (196, 22) xalign 0.5 yalign 0.5
+                    text "Yes" style "menu_button_text" size 16 xalign 0.5 yalign 0.5
+            button:
+                action Hide("quit_confirm")
+                xfill True
+                hovered SetScreenVariable("focused", 1)
+                fixed:
+                    xfill True
+                    if focused == 1:
+                        add "assets/images/menu/choice_glow.png" xysize (196, 22) xalign 0.5 yalign 0.5
+                    text "No" style "menu_button_text" size 16 xalign 0.5 yalign 0.5
 
 
 screen controls():

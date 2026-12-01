@@ -84,6 +84,8 @@ pause-menu shell described in M5.
       Ren'Py screen or the original's control reference art.
 - [x] Match the original pause-menu window size and button scale (220 px wide,
       bottom y=290, 16 px buttons).
+- [x] Quit Game opens the original-style small confirmation and returns to the
+      main menu on Yes.
 
 #### Title screen
 
