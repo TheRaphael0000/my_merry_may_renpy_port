@@ -23,12 +23,16 @@ from pathlib import Path
 
 PS2_MARKERS_RE = re.compile(r"\\(?:FS|FE|LC|RC|O|o|k|p|d|n|t\d+|\d{2})")
 
-# The engine draws each 512x512 character frame as an object anchored at the
-# bottom-centre of the 640x480 screen (setObjXY(x, 480)), so the image top is
-# 512 - 480 = 32 px above the screen.  The horizontal anchor is the frame centre.
+# The engine draws each 512x512 character frame at half size (the object base is
+# 256 px; its scissor matches the ~175x222 character) as an object anchored at
+# the bottom-centre of the 640x480 screen: setObjXY(x, 480) with origin
+# (-128, -256).  So the frame top is 480 - 256 = 224.
 CHAR_FRAME = 512
+CHAR_SCALE = 0.5
 SCREEN_H = 480
-CHAR_Y = SCREEN_H - CHAR_FRAME
+CHAR_SIZE = int(CHAR_FRAME * CHAR_SCALE)      # 256 on screen
+CHAR_Y = SCREEN_H - CHAR_SIZE                 # 224
+CHAR_X = CHAR_SIZE // 2                       # 128
 
 
 def strip_ps2_markers(text: str) -> str:
@@ -140,10 +144,11 @@ def render(
                 lines.append(f'    voice "assets/voice/v{pending_voice:05d}.ogg"')
                 if last_char_id in char_state:
                     sprite = char_state[last_char_id]
-                    x = char_pos.get(last_char_id, 320) - 256
+                    x = char_pos.get(last_char_id, 320) - CHAR_X
                     lines.append(f"    show expression mouth_flap({sprite}) as char{last_char_id}:")
                     lines.append(f"        xpos {x}")
                     lines.append(f"        ypos {CHAR_Y}")
+                    lines.append(f"        zoom {CHAR_SCALE}")
                 pending_voice = None
             text = tidy(strip_ps2_markers(node.get("text") or ""))
             if text:
@@ -300,10 +305,11 @@ def render(
             if sprite is not None and str(sprite) in char_available:
                 last_char_id = char_id
                 if char_state.get(char_id) != sprite:
-                    x = char_pos.get(char_id, 320) - 256
+                    x = char_pos.get(char_id, 320) - CHAR_X
                     lines.append(f'    show expression "char_{sprite:04d}_0" as char{char_id}:')
                     lines.append(f"        xpos {x}")
                     lines.append(f"        ypos {CHAR_Y}")
+                    lines.append(f"        zoom {CHAR_SCALE}")
                     char_state[char_id] = sprite
             else:
                 lines.append(f"    # character sprite {sprite} not extracted")
