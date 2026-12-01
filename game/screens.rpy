@@ -39,8 +39,13 @@ style menu_button_text is button_text:
 
 style title_menu_text is text:
     size 22
-    color "#f0f0f0"
-    outlines [(2, "#000000", 0, 2)]
+    color "#000000"
+    outlines [(2, "#ffffff", 0, 0)]
+
+style title_menu_arrow is text:
+    size 14
+    color "#000000"
+    outlines [(2, "#ffffff", 0, 0)]
 
 # The original pause menu uses a smaller, tighter list than the regular menus.
 style pause_button is menu_button:
@@ -179,24 +184,22 @@ screen main_menu():
             ]
             vbox:
                 xpos 44
-                ypos 214
+                ypos 200
                 spacing 2
                 for index, (label, act) in enumerate(menu_items):
                     button:
                         action act
                         hovered SetScreenVariable("menu_focus", index)
-                        xsize 260
+                        xsize 280
                         vbox:
                             spacing 0
-                            hbox:
-                                spacing 4
-                                if menu_focus == index:
-                                    text "▶" size 14 color "#ffdd88" yalign 0.5
-                                else:
-                                    null width 14
-                                text label style "title_menu_text" color ("#ffdd88" if menu_focus == index else "#f0f0f0")
+                            fixed:
+                                xsize 260
+                                ysize 30
+                                text label style "title_menu_text" color ("#ff9fce" if menu_focus == index else "#000000") yalign 0.5
+                                text "▶" style "title_menu_arrow" color ("#ff9fce" if menu_focus == index else "#000000") xalign 1.0 yalign 0.5
                             if menu_focus == index:
-                                add Solid("#f0a0c8") xsize 240 ysize 2
+                                add Solid("#f0a0c8") xsize 260 ysize 4
 
 
 screen chapter_select():
