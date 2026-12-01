@@ -139,6 +139,8 @@ pause-menu shell described in M5.
       and spacing for two answers.
 - [ ] The choice window is still too big; reduce it further toward the
       reference proportions.
+- [ ] Gray out choices that were already picked in an earlier playthrough
+      (track chosen options persistently; the original shows them grey).
 - [x] Use a selection icon from the correct `A000\A001` element (the top
       diamond); verify by eye — the exact marker may still need a swap.
 
