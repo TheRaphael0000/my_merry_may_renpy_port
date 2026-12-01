@@ -135,8 +135,9 @@ pause-menu shell described in M5.
 
 #### NVL narration
 
-- [ ] Remove the full-screen dark backdrop: draw NVL text directly over the
-      scene, like `NLV_example.png`, with a soft shadow/outline for readability.
+- [ ] Match the original NVL backdrop: keep a semi-transparent dark layer over
+      the scene (as in `NLV_example.png`), and tune its colour/alpha rather than
+      removing it.
 - [ ] Match the original NVL typography: font size, letter spacing, line and
       paragraph spacing, and the left/top margins.
 - [ ] Add the small advance/page indicator at the bottom-right and the page
