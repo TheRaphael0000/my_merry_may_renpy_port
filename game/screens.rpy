@@ -323,6 +323,8 @@ screen say(who, what):
         # Fixed ADV window: never grows or moves between lines.
         xpos 28
         ypos 308
+        xanchor 0.0
+        yanchor 0.0
         xsize 584
         ysize 139
         padding (18, 12)
