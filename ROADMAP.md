@@ -189,8 +189,10 @@ except the title screen, pause shell and load/save layout in M5/M8.
 - [ ] Add the page indicator at the bottom-left (needs a reliable NVL page
       counter).
 - [x] Keep NVL pages paginated (a screen of text, wait, next page); each
-      paragraph appears instantly, fades in over 0.4 s and leaves 0.8 s before
-      the next, with the last paragraph waiting for a click.
+      paragraph appears after a 0.8 s pause, with the last paragraph waiting
+      for a click. A whole page is a single say, so the screen never blinks.
+- [ ] Fade each NVL paragraph in individually without a whole-screen
+      transition (the per-entry fade currently blinks the page).
 
 #### Choice selection
 

@@ -7,14 +7,10 @@
 define config.thumbnail_width = 160
 define config.thumbnail_height = 120
 
-# NVL paragraphs are shown instantly; the last paragraph fades in on the NVL
-# screen so the whole screen does not blink with a transition.
+# NVL paragraphs are shown with very fast text and a pause tag between them;
+# a single say per page keeps the NVL screen from blinking.
 style nvl_dialogue:
-    slow_cps 0
-
-transform nvl_paragraph:
-    alpha 0.0
-    linear 0.4 alpha 1.0
+    slow_cps 1000
 
 init 999 python:
     # Enter the pause menu on right-click / Escape.
@@ -653,11 +649,9 @@ screen nvl(dialogue, items=None):
             ypos 44
             xsize 580
             spacing 10
-            for index, d in enumerate(dialogue):
+            for d in dialogue:
                 window:
                     id d.window_id
-                    if index == len(dialogue) - 1:
-                        at nvl_paragraph
                     if d.who is not None:
                         text d.who:
                             id d.who_id
