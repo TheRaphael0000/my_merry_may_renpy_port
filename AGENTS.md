@@ -161,10 +161,10 @@ All eight programmes (O0..O7) decode and render end to end.
   `write_textbox_frames` generates 9-slice `textbox_<color>.png` frames (dark
   body = half the palette value, bright accent border = doubled value), and the
   existing opacity slider still applies via a `Transform`.
-- **Pause menu (2026-12-01):** shown over the live scene (no backdrop) in the
-  same generated message-window frame as the dialogue box. Buttons: Save, Load,
-  Quick Save, Quick Load, Options, Controls, Quit Game, Back; `controls` is a
-  basic Ren'Py bindings screen. Exact original placement/size still to match.
+- **Pause menu (2026-12-01):** shown over the live scene (no backdrop), centred,
+  in the same generated message-window frame as the dialogue box. Buttons: Save,
+  Load, Quick Save, Quick Load, Options, Controls, Quit Game, Back; `controls`
+  is a basic Ren'Py bindings screen. Exact original window size still to match.
 - Layout details: frame drawn at `CHAR_SCALE = 0.75` (512 → 384 px),
   bottom-anchored at `ypos 96`; characters are laid out by their alpha bounding
   box so the visible artwork is centred on the scripted x; pairs are pushed

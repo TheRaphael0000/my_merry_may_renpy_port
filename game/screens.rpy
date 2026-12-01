@@ -281,7 +281,7 @@ screen custom_pause():
     # uses the same rounded message-window frame as the dialogue box.
     frame:
         background textbox_background()
-        xalign 0.80
+        xalign 0.5
         yalign 0.5
         xsize 250
         padding (24, 20)
