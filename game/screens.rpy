@@ -87,7 +87,7 @@ screen chapter_select():
                 draggable True
                 spacing 2
                 for scene_label, title in CHAPTERS:
-                    textbutton f"{scene_label}  {title}" action Start(scene_label) style "menu_button"
+                    textbutton f"{scene_label}  {title}" action [Stop("music", fadeout=0.5), Start(scene_label)] style "menu_button"
             textbutton "Return" action Return() style "menu_button"
 
 

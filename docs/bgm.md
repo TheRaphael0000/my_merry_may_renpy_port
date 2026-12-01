@@ -26,6 +26,15 @@ A file number `n` lives in folder `A%03X` (`n & 0xFFE0`) as `A%03X.`. So BGM id
 
 `oscrSoundBgmStop` (`op 0x14`) stops the current track.
 
+## Track names
+
+The BGM gallery keeps an id -> name table at `0x2fba60` (`{u32 id, u32 name, u32
+len}` records, names in a full-width font). Id 1 is **"Spring colors"**, the
+game's main theme; 2-4 are "Spring colors -living/-school/-street", 5-10 are the
+characters' themes, 11-23 are colour names, 25-30 are music-box versions of the
+character themes. The port uses id 1 for the main menu
+(`config.main_menu_music` in `game/options.rpy`).
+
 ## Container
 
 Every file is a chain of `IECS` chunks; both the magic and the type are stored

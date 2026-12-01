@@ -6,4 +6,6 @@ label main_menu:
     return
 
 label start:
+    # Drop the main-menu theme; the scene plays its own BGM.
+    stop music fadeout 0.5
     jump o0p0b00
