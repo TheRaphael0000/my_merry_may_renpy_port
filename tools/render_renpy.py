@@ -23,6 +23,13 @@ from pathlib import Path
 
 PS2_MARKERS_RE = re.compile(r"\\(?:FS|FE|LC|RC|O|o|k|p|d|n|t\d+|\d{2})")
 
+# The engine draws each 512x512 character frame as an object anchored at the
+# bottom-centre of the 640x480 screen (setObjXY(x, 480)), so the image top is
+# 512 - 480 = 32 px above the screen.  The horizontal anchor is the frame centre.
+CHAR_FRAME = 512
+SCREEN_H = 480
+CHAR_Y = SCREEN_H - CHAR_FRAME
+
 
 def strip_ps2_markers(text: str) -> str:
     # `\n` is a real line break; the whitelisted codes are renderer controls
@@ -136,7 +143,7 @@ def render(
                     x = char_pos.get(last_char_id, 320) - 256
                     lines.append(f"    show expression mouth_flap({sprite}) as char{last_char_id}:")
                     lines.append(f"        xpos {x}")
-                    lines.append("        ypos 0")
+                    lines.append(f"        ypos {CHAR_Y}")
                 pending_voice = None
             text = tidy(strip_ps2_markers(node.get("text") or ""))
             if text:
@@ -296,7 +303,7 @@ def render(
                     x = char_pos.get(char_id, 320) - 256
                     lines.append(f'    show expression "char_{sprite:04d}_0" as char{char_id}:')
                     lines.append(f"        xpos {x}")
-                    lines.append("        ypos 0")
+                    lines.append(f"        ypos {CHAR_Y}")
                     char_state[char_id] = sprite
             else:
                 lines.append(f"    # character sprite {sprite} not extracted")
