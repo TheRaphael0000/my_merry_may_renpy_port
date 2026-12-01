@@ -195,7 +195,7 @@ screen main_menu():
                                 ysize 30
                                 text label style "title_menu_text" color ("#ff9fce" if menu_focus == index else "#000000") yalign 0.5
                                 if has_sub:
-                                    text "▶" size 14 color ("#ff9fce" if menu_focus == index else "#000000") outlines [(2, "#ffffff", 0, 0)] xalign 1.0 yalign 0.5
+                                    text "▶" size 14 color "#ff9fce" outlines [(2, "#ffffff", 0, 0)] xalign 1.0 yalign 0.5 at Transform(alpha=(1.0 if menu_focus == index else 0.45))
                             if menu_focus == index:
                                 add Solid("#f0a0c8") xsize 260 ysize 4
 
