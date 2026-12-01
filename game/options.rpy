@@ -6,6 +6,11 @@ define config.version = "0.1.0"
 define config.screen_width = 640
 define config.screen_height = 480
 
+# Close the application immediately when the OS window close button is used;
+# the pause menu still has its own Quit Game confirmation.
+init python:
+    config.quit_action = Quit(confirm=False)
+
 # BGM id 1, "Spring colors", is the game's main theme (the first entry in its
 # BGM gallery). Play it on the main menu when the rendered track is present.
 init python:
