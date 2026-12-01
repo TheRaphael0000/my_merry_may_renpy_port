@@ -112,11 +112,8 @@ changed without rebuilding.
    honours the loop points, and applies the sample's ADSR: attack/decay/sustain
    from the registers plus a release tail past note-off;
 4. applies pitch bend (`E0`, +/-2 semitones) and CC1 vibrato (5.4 Hz, up to
-   +/-0.3 semitones), pan, and the standard MIDI square-law channel volume and
-   velocity curves;
-5. gives programs built from one-shot samples a percussion boost (they are
-   transient, so a flat gain buries them under the sustained parts);
-6. mixes to 44.1 kHz stereo, normalises all tracks with one shared scale, and
+   +/-0.3 semitones), volume, pan and velocity;
+5. mixes to 44.1 kHz stereo, normalises all tracks with one shared scale, and
    encodes OGG with `ffmpeg`.
 
 The renderer does not reproduce MODHSYN's LFO table, filters, reverb/chorus or
