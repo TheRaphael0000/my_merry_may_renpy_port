@@ -161,7 +161,7 @@ def layout_characters(
     order = sorted(char_state, key=lambda c: (char_pos.get(c, 320), c))
     desired = [float(char_pos.get(c, 320)) for c in order]
 
-    def solve(zooms: dict[int, float]) -> list[float] | None:
+    def solve(zooms: dict[int, float]) -> list[float]:
         half = [widths[c] * zooms[c] / 2 for c in order]
         centres = list(desired)
         for _ in range(200):
@@ -184,28 +184,12 @@ def layout_characters(
                     moved = True
             if not moved:
                 break
-        spaced = all(
-            centres[i + 1] - centres[i] >= half[i] + half[i + 1] + CHAR_GAP - 0.5
-            for i in range(len(order) - 1)
-        )
-        inside = all(
-            centres[i] - half[i] >= -0.5 and centres[i] + half[i] <= SCREEN_W + 0.5
-            for i in range(len(order))
-        )
-        # With three or more characters the script's slots are simply too close
-        # for full-size artwork; keep the scale and accept some overlap there
-        # rather than shrinking everyone.
-        return centres if inside and (spaced or len(order) > 2) else None
+        # Keep the full artwork size: the original lets characters overlap and
+        # go off the screen edges instead of shrinking the whole group.
+        return centres
 
     zooms = {c: base_zoom[c] for c in order}
     centres = solve(zooms)
-    if centres is None:
-        # Shrink the whole group by one common factor until it fits.
-        total = sum(widths[c] * zooms[c] for c in order)
-        factor = (SCREEN_W - CHAR_GAP * (len(order) - 1)) / total * 0.999
-        for c in order:
-            zooms[c] *= factor
-        centres = solve(zooms)
     if centres is None:  # extremely defensive fallback
         centres = [SCREEN_W / 2] * len(order)
 
