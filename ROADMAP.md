@@ -33,13 +33,16 @@ The original game's complex menus are out of scope.
 
 ## Milestones
 
-### M1 - Full story connectivity (next)
+### M1 - Full story connectivity
 
-- [ ] Build a global address -> `(programme, block)` map for `SetScript`
+- [x] Build a global address -> `(programme, block)` map for `SetScript`
       (op 0x06), including cross-programme/overlay targets (e.g. O0 -> O1).
-- [ ] Emit `jump` to the target scene label instead of `return`.
-- [ ] Decode `O2`-`O7` and add their scenes to the map.
+- [x] Emit `jump` to the target scene label instead of `return`.
+- [x] Decode `O2`-`O7` and add their scenes to the map (114 scenes total).
+- [x] Script variables (`op 0x0a`) and conditional jumps (`0x32`/`0x6e`/`0x71`)
+      so animation loops and routes run.
 - [ ] Verify a full read-through from the opening to an ending.
+- [ ] Map `TitleFlagManage` (`op 0x07`) flags if they gate routes.
 
 ### M2 - Audio
 

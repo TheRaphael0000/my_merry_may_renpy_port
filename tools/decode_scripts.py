@@ -207,6 +207,24 @@ def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
         return {"label_target": operands[0]}
     if op == 0x6F:  # choice dispatch: (slot, target label)
         return {"branch_slot": operands[0], "label_target": operands[1]}
+    if op == 0x0A:  # HensuuSet: (var << 16 | value), operation
+        return {
+            "var_index": (operands[0] >> 16) & 0x7FFF,
+            "var_value": operands[0] & 0xFFFF,
+            "var_op": operands[1],
+        }
+    if op == 0x32:  # Jnequ: if var != value, jump to label
+        return {
+            "var_index": (operands[0] >> 16) & 0x7FFF,
+            "var_value": operands[0] & 0xFFFF,
+            "label_target": operands[1],
+        }
+    if op in (0x6E, 0x71):  # IfNotZero / IfZero: (var << 16 | label), fallback
+        return {
+            "var_index": operands[0] >> 16,
+            "label_target": operands[0] & 0xFFFF,
+            "label_fallback": operands[1],
+        }
     if op in (0x43, 0x44):
         return {"params": list(operands)}
     if op in (0x51, 0x52, 0x53):

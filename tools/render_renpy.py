@@ -165,6 +165,48 @@ def render(
             i += 1
             continue
 
+        if op == 0x0A:  # HensuuSet: script variable update
+            idx = node.get("var_index")
+            val = node.get("var_value")
+            vop = node.get("var_op")
+            expr = f"gv.get({val & 0x7FFF}, 0)" if val & 0x8000 else str(val)
+            if vop == 0:
+                lines.append(f"    $ gv[{idx}] = {expr}")
+            elif vop == 1:
+                lines.append(f"    $ gv[{idx}] = gv.get({idx}, 0) + 1")
+            elif vop == 2:
+                lines.append(f"    $ gv[{idx}] = gv.get({idx}, 0) - 1")
+            elif vop == 3:
+                lines.append(f"    $ gv[{idx}] = gv.get({idx}, 0) + {expr}")
+            else:
+                lines.append(f"    # var {idx} op {vop} = {val}")
+            i += 1
+            continue
+
+        if op == 0x32:  # Jnequ: if var != value, jump
+            idx = node.get("var_index")
+            val = node.get("var_value")
+            target = node.get("label_target")
+            expr = f"gv.get({val & 0x7FFF}, 0)" if val & 0x8000 else str(val)
+            if target in defined_labels:
+                lines.append(f"    if gv.get({idx}, 0) != {expr}:")
+                lines.append(f"        jump {L(target)}")
+            i += 1
+            continue
+
+        if op in (0x6E, 0x71):  # IfNotZero / IfZero
+            idx = node.get("var_index")
+            target = node.get("label_target")
+            fallback = node.get("label_fallback")
+            test = "!=" if op == 0x6E else "=="
+            if target in defined_labels:
+                lines.append(f"    if gv.get({idx}, 0) {test} 0:")
+                lines.append(f"        jump {L(target)}")
+            if fallback not in (-1, 0xFFFFFFFF) and fallback in defined_labels:
+                lines.append(f"    jump {L(fallback)}")
+            i += 1
+            continue
+
         if op == 0x33:  # sdWndDisp: 0 hides the ADV window (NVL), 1 restores it
             hide = node["operands"][0] == 0
             if hide and not nvl_mode:
