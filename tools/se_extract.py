@@ -106,6 +106,22 @@ def main() -> None:
         print(f"se {index:02d}: {len(pcm) / rate:.3f}s -> {ogg.name}")
 
     (args.out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+    # Stable names for the menu sounds the port actually uses.  Keeping the
+    # bank indices in the generated aliases makes the runtime mapping explicit
+    # and avoids index churn if the bank ever changes.
+    aliases = {
+        "title_start": 0,
+        "menu_move": 4,
+        "menu_press": 5,
+        "pause_open": 6,
+        "menu_close": 8,
+    }
+    for alias, index in aliases.items():
+        source = args.out / f"se_{index:02d}.ogg"
+        if source.exists():
+            shutil.copy2(source, args.out / f"{alias}.ogg")
+
     print(f"{len(manifest)} sound effects -> {args.out}")
 
 

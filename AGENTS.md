@@ -176,9 +176,12 @@ All eight programmes (O0..O7) decode and render end to end.
   A040 (HD) + A041 (SQ) + A042 (VAG); `tools/se_extract.py` decodes all 15 VAG
   one-shots to `assets/se/se_00..14.ogg`. Confirmed assignments: title Start
   `se_00`, cursor move `se_04`, button press `se_05`, pause open `se_06`, menu
-  close `se_08`. `style button` plays move/press; pause and Back/Return/No
-  buttons play open/close. The title-start sound is reserved for the new title
-  screen.
+  close `se_08`; the runtime uses stable aliases `title_start`, `menu_move`,
+  `menu_press`, `pause_open`, `menu_close`. The VAG end-marker frame is trimmed
+  and short edge fades are applied, because decoding that frame left a constant
+  28672 DC block that popped when the game stopped the sound. `style button`
+  plays move/press; pause and Back/Return/No buttons play open/close. The
+  title-start sound is reserved for the new title screen.
 - **Choice menus (2026-12-01):** `screen choice` uses the same frame, sits
   centred just above the dialogue box (bottom at y=245, min width 380, max 460),
   keeps the previous line visible, centres each answer at size 18, and shows the

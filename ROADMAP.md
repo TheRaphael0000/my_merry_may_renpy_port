@@ -108,6 +108,8 @@ pause-menu shell described in M5.
       15 OGG one-shots (`tools/se_extract.py`).
 - [x] Use the confirmed assignments: title Start `se_00`, cursor move `se_04`,
       button press `se_05`, pause open `se_06`, menu close `se_08`.
+- [x] Remove the end-of-sample pop: trim the VAG end-marker frame (which
+      decodes to a DC block) and apply short edge fades.
 - [ ] Play `se_00` when Start is pressed on the new title screen (screen not
       built yet).
 - [ ] Wire 0x8200 (cancel/back) and 0x8380 (error/blocked) as distinct SEs if
