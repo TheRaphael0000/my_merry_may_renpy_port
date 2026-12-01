@@ -48,6 +48,7 @@ style pause_button_text is menu_button_text:
 default persistent.textbox_alpha = 0.75
 default persistent.textbox_color = "blue"
 default persistent.textbox_theme = 2
+default persistent.game_cleared = False
 default persistent.seen_cgs = set()
 
 init python:
@@ -103,23 +104,59 @@ style pref_bar is bar:
     thumb Solid("#ffffff", xsize=8)
 
 
+transform title_blink:
+    alpha 1.0
+    linear 1.4 alpha 0.08
+    linear 1.4 alpha 1.0
+    repeat
+
+
 screen main_menu():
     tag menu
-    add "menu_bg"
-    frame:
-        background "#00000099"
+    default started = False
+
+    add ("cg_340_00" if persistent.game_cleared else "cg_339_00")
+    add "assets/images/title/title_logo.png":
+        xpos 291
+        ypos 18
+        xysize (333, 161)
+    text "©KID":
         xalign 0.5
-        yalign 0.72
-        padding (28, 18)
-        vbox:
-            spacing 6
-            textbutton "New Game" action Start() style "menu_button"
-            textbutton "Chapter Select" action ShowMenu("chapter_select") style "menu_button"
-            textbutton "Gallery" action ShowMenu("gallery") style "menu_button"
-            textbutton "Music" action ShowMenu("music_room") style "menu_button"
-            textbutton "Load" action ShowMenu("custom_load") style "menu_button"
-            textbutton "Settings" action ShowMenu("preferences") style "menu_button"
-            textbutton "Quit" action Quit(confirm=False) style "menu_button"
+        yalign 0.90
+        size 22
+        color "#c8c8c8"
+        outlines [(2, "#555555", 0, 0)]
+
+    if not started:
+        text "PRESS START BUTTON":
+            xalign 0.5
+            yalign 0.60
+            size 26
+            color "#f6c8de"
+            outlines [(3, "#7a5568", 0, 0)]
+            at title_blink
+        button:
+            xfill True
+            yfill True
+            background None
+            hover_sound None
+            activate_sound "assets/se/title_start.ogg"
+            action SetScreenVariable("started", True)
+    else:
+        frame:
+            background "#00000099"
+            xalign 0.5
+            yalign 0.72
+            padding (28, 18)
+            vbox:
+                spacing 6
+                textbutton "New Game" action Start() style "menu_button"
+                textbutton "Chapter Select" action ShowMenu("chapter_select") style "menu_button"
+                textbutton "Gallery" action ShowMenu("gallery") style "menu_button"
+                textbutton "Music" action ShowMenu("music_room") style "menu_button"
+                textbutton "Load" action ShowMenu("custom_load") style "menu_button"
+                textbutton "Settings" action ShowMenu("preferences") style "menu_button"
+                textbutton "Quit" action Quit(confirm=False) style "menu_button"
 
 
 screen chapter_select():

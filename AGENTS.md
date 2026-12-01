@@ -172,6 +172,12 @@ All eight programmes (O0..O7) decode and render end to end.
   `controls` is a basic Ren'Py bindings screen. Quit Game opens a small
   original-style confirmation (glow bar on the focused answer) and returns to
   the main menu on Yes.
+- **Title screen (2026-12-01, first pass):** `main_menu` opens on a Press Start
+  stage: `cg_339_00` (or `cg_340_00` when `persistent.game_cleared`), the large
+  My Merry May logo cropped from `A000\A007` at top right, a ©KID line at the
+  bottom centre, and a blinking PRESS START BUTTON. Clicking/Enter plays
+  `title_start.ogg` and reveals the menu. The animated `cg_331..338` sequence
+  and the completion-flag setter are still pending.
 - **Menu sound effects (2026-12-01):** the common SE bank is `vab_data[0]` =
   A040 (HD) + A041 (SQ) + A042 (VAG); `tools/se_extract.py` decodes all 15 VAG
   one-shots to `assets/se/se_00..14.ogg`. Confirmed assignments: title Start

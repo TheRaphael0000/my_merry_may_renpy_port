@@ -89,6 +89,25 @@ def extract_menu_backdrop(iso_path: Path, out_png: Path) -> None:
     print(f"menu backdrop -> {out_png}")
 
 
+# The large My Merry May logo is the first element of the A000\A007 sheet.
+TITLE_LOGO_BOX = (0, 0, 256, 124)
+
+
+def extract_title_logo(iso_path: Path, out_png: Path) -> None:
+    """Crop the title logo out of A000\\A007."""
+    with ISO9660(iso_path) as iso:
+        entries = {e.path.upper(): e for e in iso.list_files()}
+        entry = entries.get("A000\\A007.")
+        if entry is None:
+            print("title logo A000\\A007. not found; skipping")
+            return
+        blob = iso.read_file(entry)
+    image = decode_entry(blob)[0].convert("RGBA")
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    image.crop(TITLE_LOGO_BOX).save(out_png)
+    print(f"title logo -> {out_png}")
+
+
 # The four message-window colours of the original game (OptWinColMsg:
 # Green/Blue/Red/Black).  ``objSerihuWindow`` picks one of these RGB triples
 # from ``game_system[0] & 0xf`` and scales them x2 when drawing, so the
@@ -315,6 +334,7 @@ def main() -> None:
         n_bgm = copy_assets(work / "converted" / "bgm", game / "assets" / "bgm", "*.ogg")
     n_se = copy_assets(work / "converted" / "se", game / "assets" / "se", "*.ogg")
     extract_menu_backdrop(iso, game / "assets" / "images" / "menu" / "menu_bg.png")
+    extract_title_logo(iso, game / "assets" / "images" / "title" / "title_logo.png")
     write_textbox_frames(game / "assets" / "images" / "menu")
     write_choice_gems(iso, game / "assets" / "images" / "menu")
 

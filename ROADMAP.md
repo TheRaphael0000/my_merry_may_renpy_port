@@ -89,14 +89,16 @@ pause-menu shell described in M5.
 
 #### Title screen
 
-- [ ] Add a "Press Start" title screen using `cg_339_00`.
-- [ ] Determine where `cg_340_00` is used. Likely the post-completion variant
-      of the title; switch to it once the game has been completed (find the
-      flag the original checks).
-- [ ] Add the *My Merry May* logo in the top right and the KID logo at the
-      bottom centre, matching the original layout (check the original code and
-      use the ISO art).
-- [ ] Add the "Press Start Button" graphic/sprite.
+- [x] Add a "Press Start" title screen using `cg_339_00`.
+- [x] Use `cg_340_00` (the coloured variant) when `persistent.game_cleared` is
+      set.
+- [ ] Set `persistent.game_cleared` when an ending is reached (needs the
+      title-flag/route logic).
+- [x] Add the *My Merry May* logo in the top right (cropped from
+      `A000\A007`) and the ©KID line at the bottom centre.
+- [x] Add the blinking "PRESS START BUTTON" text; Start plays `se_00` and
+      reveals the menu.
+- [ ] Match the original title font/positions exactly.
 - [ ] After a delay, transition into the animated title: multiple CGs layered
       as overlays, using `cg_331_00`..`cg_338_00`. Reverse-engineer the exact
       order, timing, layering and transitions from the original code and
