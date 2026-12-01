@@ -133,6 +133,17 @@ pause-menu shell described in M5.
       `Hitoe: "First off, ..."`.
 - [x] Match the reference textbox position/padding (18, 12).
 
+#### NVL narration
+
+- [ ] Remove the full-screen dark backdrop: draw NVL text directly over the
+      scene, like `NLV_example.png`, with a soft shadow/outline for readability.
+- [ ] Match the original NVL typography: font size, letter spacing, line and
+      paragraph spacing, and the left/top margins.
+- [ ] Add the small advance/page indicator at the bottom-right and the page
+      indicator at the bottom-left.
+- [ ] Keep NVL pages paginated (a screen of text, wait, next page) and apply the
+      selected font from the font setting once available.
+
 #### Choice selection
 
 - [x] Match the reference window size: 387 px minimum width, tighter padding
