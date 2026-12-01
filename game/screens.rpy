@@ -37,6 +37,11 @@ style menu_button_text is button_text:
     selected_color "#ffdd88"
     outlines [(2, "#000000", 0, 0)]
 
+style title_menu_text is text:
+    size 22
+    color "#f0f0f0"
+    outlines [(2, "#000000", 0, 2)]
+
 # The original pause menu uses a smaller, tighter list than the regular menus.
 style pause_button is menu_button:
     padding (6, 2)
@@ -125,6 +130,7 @@ screen main_menu():
     tag menu
     default started = False
     default title_movie = False
+    default menu_focus = 0
 
     if not started and title_movie:
         add Movie(play=("assets/video/title_241.mpg" if persistent.game_cleared else "assets/video/title_240.mpg"), size=(640, 480), loop=False)
@@ -162,20 +168,35 @@ screen main_menu():
             timer 17.02 action SetScreenVariable("title_movie", True)
         else:
             key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), SetScreenVariable("started", False)]
-            frame:
-                background "#00000099"
-                xalign 0.5
-                yalign 0.72
-                padding (28, 18)
-                vbox:
-                    spacing 6
-                    textbutton "New Game" action Start() style "menu_button"
-                    textbutton "Chapter Select" action Show("chapter_select") style "menu_button"
-                    textbutton "Gallery" action Show("gallery") style "menu_button"
-                    textbutton "Music" action Show("music_room") style "menu_button"
-                    textbutton "Load" action Show("custom_load") style "menu_button"
-                    textbutton "Settings" action Show("preferences") style "menu_button"
-                    textbutton "Quit" action Quit(confirm=False) style "menu_button"
+            $ menu_items = [
+                ("New Game", Start()),
+                ("Chapter Select", Show("chapter_select")),
+                ("Gallery", Show("gallery")),
+                ("Music", Show("music_room")),
+                ("Load", Show("custom_load")),
+                ("Settings", Show("preferences")),
+                ("Quit", Quit(confirm=False)),
+            ]
+            vbox:
+                xpos 44
+                ypos 214
+                spacing 2
+                for index, (label, act) in enumerate(menu_items):
+                    button:
+                        action act
+                        hovered SetScreenVariable("menu_focus", index)
+                        xsize 260
+                        vbox:
+                            spacing 0
+                            hbox:
+                                spacing 4
+                                if menu_focus == index:
+                                    text "▶" size 14 color "#ffdd88" yalign 0.5
+                                else:
+                                    null width 14
+                                text label style "title_menu_text" color ("#ffdd88" if menu_focus == index else "#f0f0f0")
+                            if menu_focus == index:
+                                add Solid("#f0a0c8") xsize 240 ysize 2
 
 
 screen chapter_select():
@@ -567,8 +588,8 @@ screen nvl(dialogue, items=None):
                     text d.what:
                         id d.what_id
                         style "menu_button_text"
-                        size 24
-                        line_spacing 6
+                        size 20
+                        line_spacing 4
                         kerning 1
                         color "#f2f2f2"
                         outlines [(2, "#00000099", 0, 2)]

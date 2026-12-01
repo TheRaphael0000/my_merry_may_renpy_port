@@ -112,6 +112,13 @@ except the title screen, pause shell and load/save layout in M5/M8.
 - [x] Confirmation popup uses the normal yellow menu hover colour (no glow
       sprite) and auto-sizes to its content.
 
+#### Main menu
+
+- [x] Restyle the started menu over the title art: left column, yellow focus
+      text, a ▶ marker and a pink underline on the focused entry; keep the
+      current (extra) button set.
+- [ ] Match the original decorative font/line art exactly.
+
 #### Title screen
 
 - [x] Add a "Press Start" title screen using `cg_339_00`.
@@ -163,8 +170,8 @@ except the title screen, pause shell and load/save layout in M5/M8.
 
 - [x] Match the original NVL backdrop: a semi-transparent dark layer over the
       scene (`#00000099`), with the scene still visible.
-- [x] Match the original NVL typography: size 24, line spacing 6, kerning 1,
-      left/top margins and a soft shadow.
+- [x] Match the original NVL typography: size 20, line spacing 4, kerning 1,
+      left/top margins and a soft shadow (reduced after text overflowed).
 - [x] Add the small advance marker at the bottom-right.
 - [ ] Add the page indicator at the bottom-left (needs a reliable NVL page
       counter).
