@@ -251,6 +251,9 @@ ignores (the original's "movements"), using the ISO opcodes:
       (0x34/0x35), `EffectMMM` (0x5A), flashes and shakes.
 - [x] Movies (op 0x3A): play the original A240/A241 clip with
       `renpy.movie_cutscene` (the opening uses A241).
+- [ ] The opening movie is silent: the MPEG clips have no audio stream. Find
+      the BGM/OP track the original plays alongside op 0x3A and start it under
+      the cutscene (currently `movie_cutscene` stops the music).
 - [ ] Verify other movie ids/cancellation and scene restore if more clips are
       found.
 - [ ] Title animation (see M5) and the menu transition motion.
