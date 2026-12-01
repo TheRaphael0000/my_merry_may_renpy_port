@@ -7,20 +7,22 @@ the original title/pause shell.
 ## Scope
 
 Core gameplay: backgrounds, script, choices/branching, character sprites,
-voicelines, scene flow, and a simple custom load/save menu using ISO art.
-The original game's complex menus are out of scope, except the title screen and
-pause-menu shell described in M5.
+voicelines, scene flow, and a custom load/save menu matching the original
+layout using ISO art. The original game's complex menus are out of scope,
+except the title screen, pause shell and load/save layout in M5/M8.
 
 ## Current state
 
 - [x] ISO parsing/inventory and one-shot build (`build.py`).
 - [x] Image decoders (CPS + TIM2/ogdt); 342 background CGs.
-- [x] Script VM: O0 opening + O1 story, 36 scenes, 9,539 lines, 25 menus.
+- [x] Script VM: all 8 programmes decoded (114 scenes, 31,641 dialogue
+      blocks, 58 menus).
 - [x] ADV/NVL text modes, choices, labels/gotos.
 - [x] Character sprites (507 indices / 1,014 frames) with per-sprite mouth
       alignment.
 - [x] Voicelines (3,179) decoded from SPU2 ADPCM to OGG at 44.1 kHz.
-- [x] Mouth flap while a voice plays.
+- [x] Lip-sync while a voice plays, driven by the original
+      `LOC_RSYNC_R00` amplitude envelopes.
 - [x] BGM: Sony CSL HD/SQ/BD parsed and synthesised to OGG (all 30 tracks),
       played/stopped at `op 0x13` / `op 0x14`.
 - [x] Main-menu music: BGM id 1, "Spring colors" (the game's main theme).
@@ -34,6 +36,20 @@ pause-menu shell described in M5.
 - [x] Original dialogue-box position (raised off the bottom edge) and the choice
       layout (blue default window, list above the box, focused-answer diamonds).
 - [x] Ren'Py 8.6.2 lint clean; launch without traceback.
+
+## Suggested order
+
+Known regressions and visible issues first, then the remaining shell work:
+
+1. Menu regressions: choice window size, Quick Load confirmation, Quit popup
+   size/highlight, settings two-column layout.
+2. NVL presentation (backdrop alpha, typography, page indicators).
+3. Title shell: animated `cg_331..338` sequence, Esc/right-click back to the
+   Press Start stage, completion flag setter.
+4. Original load/save design (M8).
+5. Audio/presentation polish: BGM loop points + ADSR, `ChrSclAuto`/`ChrDspw`,
+   font selection.
+6. Robustness (coverage checker, clear errors, docs) and a full read-through.
 
 ## Milestones
 
@@ -116,8 +132,7 @@ pause-menu shell described in M5.
       button press `se_05`, pause open `se_06`, menu close `se_08`.
 - [x] Remove the end-of-sample pop: trim the VAG end-marker frame (which
       decodes to a DC block) and apply short edge fades.
-- [ ] Play `se_00` when Start is pressed on the new title screen (screen not
-      built yet).
+- [x] Play `se_00` when Start is pressed on the Press Start screen.
 - [ ] Wire 0x8200 (cancel/back) and 0x8380 (error/blocked) as distinct SEs if
       the port needs them beyond the close/back sound.
 
@@ -147,10 +162,10 @@ pause-menu shell described in M5.
 
 #### Choice selection
 
-- [x] Match the reference window size: 387 px minimum width, tighter padding
+- [x] Initial reference sizing pass: 387 px minimum width, tighter padding
       and spacing for two answers.
-- [ ] The choice window is still too big; reduce it further toward the
-      reference proportions.
+- [ ] Still too big: reduce the choice window further toward the reference
+      proportions and verify against the screenshot.
 - [ ] Gray out choices that were already picked in an earlier playthrough
       (track chosen options persistently; the original shows them grey).
 - [x] Use a selection icon from the correct `A000\A001` element (the top
