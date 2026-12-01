@@ -1,0 +1,511 @@
+"""Sony CSL (Component Sound Library) HD/SQ/BD parsing and software synthesis.
+
+The game's music is *not* streamed audio: every track is three files (the
+``A040``-``A220`` triplets), in Sony's CSL formats:
+
+* ``.hd`` (Head) - the instrument bank: ``Prog`` programs, ``Sset`` key/velocity
+  maps, ``Smpl`` sample parameters and ``Vagi`` VAG descriptors.
+* ``.sq`` (Sequ) - a Sony-MIDI sequence: one or more ``Midi`` blocks of
+  ``[varlen delta] status data`` events (with the Sony tweaks below).
+* ``.bd`` (Body)  - the PS2 SPU2 ADPCM sample data (16-byte frames of 28
+  samples, 1 header + 1 flag byte + 14 data bytes).
+
+This module parses all three, decodes the ADPCM, resolves each note through
+program -> split -> sample set -> sample -> VAG and mixes the result to 44.1 kHz
+stereo.  It is a "soundfont"-style renderer: it does not emulate the SPU2 ADSR
+or LFO exactly, but every sample, pitch, velocity, pan and loop is the game's.
+
+Sequence encoding notes (see ``docs/bgm.md``):
+
+* note-off (``8n``) has no velocity byte;
+* a data byte with bit 7 set is masked to 7 bits and means the *next* event has
+  no delta byte;
+* running status, ``FF 51`` tempo and ``FF 2F`` end;
+* loops are NRPN: ``CC99=0, CC6=id`` marks a start and
+  ``CC99=1, CC6=id, CC38=n`` jumps back (``n=0`` loops forever).
+"""
+
+from __future__ import annotations
+
+import struct
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+F0 = (0, 60, 115, 98, 122)
+F1 = (0, 0, -52, -55, -60)
+
+# VAG frame flag byte (second byte of each 16-byte frame).
+FLAG_LOOP_END = 0x01
+FLAG_LOOP = 0x02
+FLAG_LOOP_START = 0x04
+FLAG_END = 0x07
+
+
+# ---------------------------------------------------------------------------
+# chunk helpers
+# ---------------------------------------------------------------------------
+def read_chunks(data: bytes) -> dict[bytes, bytes]:
+    """Split an IECS file into ``{chunk type: payload}`` (types byte-reversed)."""
+    out: dict[bytes, bytes] = {}
+    pos = 0
+    while pos + 12 <= len(data) and data[pos:pos + 4] == b"IECS":
+        ctype = data[pos + 4:pos + 8]
+        size = struct.unpack_from("<I", data, pos + 8)[0]
+        if size < 12 or pos + size > len(data):
+            break
+        out[ctype] = data[pos + 12:pos + size]
+        pos += size
+    return out
+
+
+def _table(payload: bytes, record: int) -> list[bytes]:
+    """Return the records of an offset-table chunk.
+
+    The leading u32 is the *maximum index* (so there are ``count + 1`` records)
+    and each u32 offset after it is relative to the start of the chunk.
+    """
+    if len(payload) < 4:
+        return []
+    max_index = struct.unpack_from("<I", payload, 0)[0]
+    count = max_index + 1
+    offsets = [struct.unpack_from("<I", payload, 4 + 4 * i)[0] for i in range(count)]
+    records = []
+    for i, off in enumerate(offsets):
+        start = off - 12  # offsets count from the chunk header
+        end = (offsets[i + 1] - 12) if i + 1 < count else len(payload)
+        records.append(payload[start:end])
+    return records
+
+
+# ---------------------------------------------------------------------------
+# HD (instrument bank)
+# ---------------------------------------------------------------------------
+@dataclass
+class Vag:
+    offset: int
+    end: int
+    rate: int
+    loop: bool
+
+
+@dataclass
+class Sample:
+    vag: int
+    base: int
+    pan: int
+    volume: int
+    adsr1: int
+    adsr2: int
+
+
+@dataclass
+class Split:
+    sset: int
+    key_low: int
+
+
+@dataclass
+class Program:
+    volume: int
+    pan: int
+    splits: list[Split] = field(default_factory=list)
+
+
+@dataclass
+class Bank:
+    vags: list[Vag]
+    samples: list[Sample]
+    sample_sets: list[list[int]]
+    programs: list[Program]
+
+    def resolve(self, program: int, note: int) -> Sample | None:
+        """Pick the sample for ``note`` under ``program`` (highest key_low <= note)."""
+        if not self.programs:
+            return None
+        prog = self.programs[max(0, min(program, len(self.programs) - 1))]
+        if not prog.splits:
+            return None
+        split = None
+        for sp in prog.splits:
+            if sp.key_low <= note and (split is None or sp.key_low > split.key_low):
+                split = sp
+        if split is None:
+            split = min(prog.splits, key=lambda s: s.key_low)
+        if split.sset >= len(self.sample_sets):
+            return None
+        ids = self.sample_sets[split.sset]
+        if not ids or ids[0] >= len(self.samples):
+            return None
+        return self.samples[ids[0]]
+
+
+def parse_hd(data: bytes) -> Bank:
+    chunks = read_chunks(data)
+    if b"igaV" not in chunks:
+        raise ValueError("not a CSL HD file (no Vagi chunk)")
+
+    vags: list[Vag] = []
+    for rec in _table(chunks[b"igaV"], 8):
+        if len(rec) < 8:
+            continue
+        offset, rate, loop, _ = struct.unpack_from("<IHBB", rec, 0)
+        vags.append(Vag(offset=offset, end=0, rate=rate or 44100, loop=bool(loop)))
+    for i, vag in enumerate(vags):
+        vag.end = vags[i + 1].offset if i + 1 < len(vags) else None  # type: ignore[assignment]
+
+    samples = []
+    for rec in _table(chunks.get(b"lpmS", b""), 42):
+        if len(rec) < 42:
+            continue
+        samples.append(
+            Sample(
+                vag=struct.unpack_from("<H", rec, 0)[0],
+                base=rec[0x0B],
+                pan=rec[0x0D],
+                volume=rec[0x10],
+                adsr1=struct.unpack_from("<H", rec, 0x12)[0],
+                adsr2=struct.unpack_from("<H", rec, 0x14)[0],
+            )
+        )
+
+    sample_sets: list[list[int]] = []
+    for rec in _table(chunks.get(b"tesS", b""), 0):
+        if len(rec) < 4:
+            continue
+        count = rec[3]
+        sample_sets.append(list(struct.unpack_from("<%dH" % count, rec, 4)) if count else [])
+
+    programs: list[Program] = []
+    for rec in _table(chunks.get(b"gorP", b""), 0):
+        if len(rec) < 8:
+            continue
+        split_offset = struct.unpack_from("<I", rec, 0)[0]
+        nsplit = rec[4]
+        split_size = rec[5]
+        prog = Program(volume=rec[6], pan=rec[7])
+        for k in range(nsplit):
+            sp = rec[split_offset + k * split_size:split_offset + (k + 1) * split_size]
+            if len(sp) >= 3:
+                prog.splits.append(Split(sset=struct.unpack_from("<H", sp, 0)[0], key_low=sp[2]))
+        programs.append(prog)
+
+    return Bank(vags=vags, samples=samples, sample_sets=sample_sets, programs=programs)
+
+
+# ---------------------------------------------------------------------------
+# VAG ADPCM
+# ---------------------------------------------------------------------------
+def decode_vag(data: bytes) -> tuple[np.ndarray, np.ndarray]:
+    """Decode SPU2 ADPCM to float32 PCM and return ``(pcm, frame flags)``."""
+    nframes = len(data) // 16
+    if nframes == 0:
+        return np.zeros(0, dtype=np.float32), np.zeros(0, dtype=np.uint8)
+    frames = np.frombuffer(data[: nframes * 16], dtype=np.uint8).reshape(nframes, 16).astype(np.int32)
+    header = frames[:, 0]
+    flags = frames[:, 1].astype(np.uint8)
+    shift = header & 0x0F
+    filt = (header >> 4) & 0x0F
+    filt[filt > 4] = 0
+
+    data_bytes = frames[:, 2:16]
+    nib = np.empty((nframes, 28), dtype=np.int32)
+    nib[:, 0::2] = data_bytes & 0x0F
+    nib[:, 1::2] = (data_bytes >> 4) & 0x0F
+    nib = np.where(nib >= 8, nib - 16, nib)
+
+    f0 = np.array(F0, dtype=np.int32)[filt]
+    f1 = np.array(F1, dtype=np.int32)[filt]
+    out = np.empty(nframes * 28, dtype=np.int32)
+    o1 = o2 = 0
+    idx = 0
+    for fr in range(nframes):
+        sh = int(shift[fr])
+        a0 = int(f0[fr])
+        b0 = int(f1[fr])
+        for k in range(28):
+            x = ((int(nib[fr, k]) << 12) >> sh) + ((o1 * a0 + o2 * b0 + 32) >> 6)
+            if x > 32767:
+                x = 32767
+            elif x < -32768:
+                x = -32768
+            o2, o1 = o1, x
+            out[idx] = x
+            idx += 1
+    return out.astype(np.float32), flags
+
+
+def vag_playable(pcm: np.ndarray, flags: np.ndarray, loop: bool) -> tuple[np.ndarray, int | None, int | None]:
+    """Trim the unplayed end marker and locate loop points."""
+    loop_start = loop_end = None
+    if loop:
+        starts = np.nonzero(flags & FLAG_LOOP_START)[0]
+        ends = np.nonzero(flags & FLAG_LOOP_END)[0]
+        if len(ends):
+            loop_end = (int(ends[-1]) + 1) * 28
+            pcm = pcm[:loop_end]
+        if len(starts):
+            loop_start = int(starts[0]) * 28
+    else:
+        # One-shot VAGs end with a frame flagged 0x07 that is not played.
+        if len(flags) and flags[-1] == FLAG_END:
+            pcm = pcm[: (len(flags) - 1) * 28]
+    return pcm, loop_start, loop_end
+
+
+# ---------------------------------------------------------------------------
+# SQ (sequence)
+# ---------------------------------------------------------------------------
+@dataclass
+class Sequence:
+    ticks_per_quarter: int
+    events: list[tuple[int, int, int, tuple[int, ...]]]
+    tempo: int = 500000
+    loop_start_tick: int | None = None
+    loop_end_tick: int | None = None
+    loop_count: int = 0
+
+    @property
+    def last_tick(self) -> int:
+        return self.events[-1][0] if self.events else 0
+
+
+def _read_vlq(data: bytes, pos: int) -> tuple[int, int]:
+    value = 0
+    while True:
+        b = data[pos]
+        pos += 1
+        value = (value << 7) | (b & 0x7F)
+        if not (b & 0x80):
+            return value, pos
+
+
+def _parse_block(data: bytes, start: int, end: int) -> tuple[list[tuple[int, int, int, tuple[int, ...]]], int]:
+    data_offset = struct.unpack_from("<I", data, start)[0]
+    tpq = struct.unpack_from("<H", data, start + 4)[0]
+    pos = start + data_offset
+    tick = 0
+    running = 0
+    skip_delta = False
+    events: list[tuple[int, int, int, tuple[int, ...]]] = []
+    while pos < end:
+        if not skip_delta:
+            delta, pos = _read_vlq(data, pos)
+            tick += delta
+        skip_delta = False
+        if pos >= end:
+            break
+        b = data[pos]
+        if b & 0x80:
+            status = b
+            pos += 1
+            if status == 0xFF:
+                meta = data[pos]
+                pos += 1
+                length, pos = _read_vlq(data, pos)
+                payload = tuple(data[pos:pos + length])
+                pos += length
+                events.append((tick, 0xFF, meta, payload))
+                if meta == 0x2F:
+                    break
+                continue
+            if status in (0xF0, 0xF7):
+                length, pos = _read_vlq(data, pos)
+                pos += length
+                continue
+            running = status
+        else:
+            status = running
+        hi = status & 0xF0
+        count = 1 if hi in (0x80, 0xC0, 0xD0) else 2
+        raw = data[pos:pos + count]
+        pos += count
+        values = []
+        for value in raw:
+            if value & 0x80:
+                values.append(value & 0x7F)
+                skip_delta = True
+            else:
+                values.append(value)
+        events.append((tick, status, hi, tuple(values)))
+    return events, tpq
+
+
+def parse_sq(data: bytes) -> list[Sequence]:
+    """Parse every Midi block of a CSQ sequence file."""
+    chunks = read_chunks(data)
+    midi = chunks.get(b"idiM")
+    if midi is None:
+        return []
+    # ``read_chunks`` returns the payload, while the Midi offsets count from the
+    # chunk header (12 bytes earlier).
+    max_index = struct.unpack_from("<I", midi, 0)[0]
+    count = max_index + 1
+    offsets = [struct.unpack_from("<I", midi, 4 + 4 * i)[0] for i in range(count)]
+    sequences: list[Sequence] = []
+    for i, off in enumerate(offsets):
+        start = off - 12
+        end = (offsets[i + 1] - 12) if i + 1 < count else len(midi)
+        events, tpq = _parse_block(midi, start, end)
+        seq = Sequence(ticks_per_quarter=tpq or 480, events=events)
+        for tick, status, hi, values in events:
+            if status == 0xFF and hi == 0x51 and len(values) >= 3:
+                seq.tempo = (values[0] << 16) | (values[1] << 8) | values[2]
+        _find_loop(seq)
+        sequences.append(seq)
+    return sequences
+
+
+def _find_loop(seq: Sequence) -> None:
+    """Locate the NRPN loop markers (CC99/CC6 start, CC99/CC6/CC38 end)."""
+    nprn = None
+    loop_id = None
+    for tick, status, hi, values in seq.events:
+        if status == 0xFF or hi != 0xB0 or len(values) < 2:
+            continue
+        cc, value = values
+        if cc == 99:
+            nprn = value
+        elif cc == 6:
+            if nprn == 0:
+                seq.loop_start_tick = tick
+                loop_id = value
+            elif nprn == 1 and value == loop_id:
+                seq.loop_end_tick = tick
+        elif cc == 38 and seq.loop_end_tick is not None:
+            seq.loop_count = value
+
+
+# ---------------------------------------------------------------------------
+# synthesis
+# ---------------------------------------------------------------------------
+class Synth:
+    """Resolve notes to VAG samples and mix one sequence."""
+
+    def __init__(self, bank: Bank, body: bytes, sample_rate: int = 44100) -> None:
+        self.bank = bank
+        self.body = body
+        self.sr = sample_rate
+        self._cache: dict[int, tuple[np.ndarray, int | None, int | None]] = {}
+
+    def vag(self, index: int) -> tuple[np.ndarray, int | None, int | None]:
+        if index not in self._cache:
+            if index >= len(self.bank.vags):
+                self._cache[index] = (np.zeros(0, dtype=np.float32), None, None)
+            else:
+                vag = self.bank.vags[index]
+                end = vag.end if vag.end is not None else len(self.body)
+                pcm, flags = decode_vag(self.body[vag.offset:end])
+                self._cache[index] = vag_playable(pcm, flags, vag.loop)
+        return self._cache[index]
+
+    def render(self, seq: Sequence, stop_tick: int | None = None) -> np.ndarray:
+        """Render to a float32 ``(frames, 2)`` array."""
+        # tick -> seconds map (handles tempo changes).
+        tempos: dict[int, int] = {}
+        for tick, status, hi, values in seq.events:
+            if status == 0xFF and hi == 0x51 and len(values) >= 3:
+                tempos[tick] = (values[0] << 16) | (values[1] << 8) | values[2]
+        base_tempo = seq.tempo or 500000
+        changes = sorted(tempos.items())
+
+        def tick_seconds(tick: int) -> float:
+            seconds = 0.0
+            prev_tick = 0
+            rate = base_tempo / 1e6 / seq.ticks_per_quarter
+            for change_tick, tempo in changes:
+                if change_tick >= tick:
+                    break
+                seconds += (change_tick - prev_tick) * rate
+                prev_tick = change_tick
+                rate = tempo / 1e6 / seq.ticks_per_quarter
+            return seconds + (tick - prev_tick) * rate
+
+        end_tick = stop_tick if stop_tick is not None else seq.last_tick
+        duration = tick_seconds(end_tick) + 2.0
+        total = int(duration * self.sr) + 1
+        left = np.zeros(total, dtype=np.float64)
+        right = np.zeros(total, dtype=np.float64)
+
+        channel_program = [0] * 16
+        channel_volume = [100] * 16
+        channel_pan = [64] * 16
+        pending: dict[tuple[int, int], list[tuple[int, int, int, int, int]]] = {}
+
+        def add_voice(start_tick: int, end_tick: int, ch: int, note: int, velocity: int,
+                      program: int, volume: int, pan: int) -> None:
+            sample = self.bank.resolve(program, note)
+            if sample is None:
+                return
+            pcm, loop_start, loop_end = self.vag(sample.vag)
+            if len(pcm) == 0:
+                return
+            rate = self.bank.vags[sample.vag].rate
+            ratio = 2.0 ** ((note - sample.base) / 12.0) * (rate / self.sr)
+            start = int(tick_seconds(start_tick) * self.sr)
+            end = int(tick_seconds(end_tick) * self.sr)
+            length = end - start
+            if length <= 0:
+                return
+            idx = np.arange(length, dtype=np.float64) * ratio
+            if loop_start is not None and loop_end is not None and loop_end > loop_start:
+                span = loop_end - loop_start
+                idx = np.where(idx >= loop_end, loop_start + np.mod(idx - loop_start, span), idx)
+            valid = idx < len(pcm)
+            if not valid.all():
+                idx = idx[valid]
+                length = len(idx)
+                if length == 0:
+                    return
+            segment = pcm[idx.astype(np.int64)].astype(np.float64)
+            gain = (
+                (sample.volume / 127.0)
+                * (self.bank.programs[program].volume / 127.0)
+                * (min(velocity, 127) / 127.0)
+                * (volume / 127.0)
+            )
+            pan_value = max(-1.0, min(1.0, ((sample.pan - 64) + (pan - 64)) / 64.0))
+            gl = gain * (1.0 - pan_value) * 0.5
+            gr = gain * (1.0 + pan_value) * 0.5
+            attack = min(length, int(0.005 * self.sr))
+            if attack:
+                segment[:attack] *= np.linspace(0.0, 1.0, attack)
+            release = min(length, int(0.09 * self.sr))
+            if release:
+                segment[-release:] *= np.linspace(1.0, 0.0, release)
+            stop = start + length
+            if stop > total:
+                segment = segment[: total - start]
+                length = len(segment)
+                stop = start + length
+            left[start:stop] += segment * gl
+            right[start:stop] += segment * gr
+
+        for tick, status, hi, values in seq.events:
+            if status == 0xFF:
+                continue
+            ch = status & 0x0F
+            if hi == 0xC0:
+                channel_program[ch] = values[0]
+            elif hi == 0x90:
+                pending.setdefault((ch, values[0]), []).append(
+                    (tick, values[1], channel_program[ch], channel_volume[ch], channel_pan[ch])
+                )
+            elif hi == 0x80:
+                queue = pending.get((ch, values[0]))
+                if queue:
+                    start_tick, velocity, program, volume, pan = queue.pop(0)
+                    add_voice(start_tick, tick, ch, values[0], velocity, program, volume, pan)
+            elif hi == 0xB0:
+                if values[0] == 7:
+                    channel_volume[ch] = values[1]
+                elif values[0] == 10:
+                    channel_pan[ch] = values[1]
+
+        # Any note left hanging stops at the end.
+        for (ch, note), queue in pending.items():
+            for start_tick, velocity, program, volume, pan in queue:
+                add_voice(start_tick, end_tick, ch, note, velocity, program, volume, pan)
+
+        return np.stack([left, right], axis=1).astype(np.float32)

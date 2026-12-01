@@ -90,6 +90,7 @@ def main() -> None:
     parser.add_argument("--work", type=Path, default=ROOT / "work", help="scratch/output directory")
     parser.add_argument("--programs", default="0,1", help="programme numbers to build (default 0,1 = O0,O1)")
     parser.add_argument("--skip-voices", action="store_true", help="skip voice extraction")
+    parser.add_argument("--skip-bgm", action="store_true", help="skip BGM rendering")
     parser.add_argument("--reuse-assets", action="store_true", help="skip extraction if manifests already exist")
     parser.add_argument("--renpy", type=Path, help="Ren'Py executable (for --run/--lint)")
     parser.add_argument("--lint", action="store_true", help="run Ren'Py lint after building")
@@ -133,6 +134,7 @@ def main() -> None:
         (work / "converted" / "cg" / "manifest.json").exists()
         and (work / "converted" / "characters" / "manifest.json").exists()
         and (args.skip_voices or (work / "converted" / "voice" / "manifest.json").exists())
+        and (args.skip_bgm or (work / "converted" / "bgm" / "manifest.json").exists())
     )
     if args.reuse_assets and have_assets:
         print("reusing existing converted assets")
@@ -157,6 +159,14 @@ def main() -> None:
                 "--out", work / "converted" / "voice",
                 "--format", "ogg",
             )
+        if not args.skip_bgm:
+            run_script(
+                TOOLS / "render_bgm.py",
+                "--iso", iso, "--elf", elf,
+                "--scenes-dir", scenes_dir,
+                "--out", work / "converted" / "bgm",
+                "--format", "ogg",
+            )
 
     # 4. final scene build with all manifests
     print("\n[4/6] generating scenes")
@@ -166,6 +176,8 @@ def main() -> None:
     ]
     if not args.skip_voices:
         manifests.append(("--voice-manifest", work / "converted" / "voice" / "manifest.json"))
+    if not args.skip_bgm:
+        manifests.append(("--bgm-manifest", work / "converted" / "bgm" / "manifest.json"))
     for p in programs:
         cmd: list[object] = [
             TOOLS / "build_game.py",
@@ -189,11 +201,14 @@ def main() -> None:
     n_vo = 0
     if not args.skip_voices:
         n_vo = copy_assets(work / "converted" / "voice", game / "assets" / "voice", "*.ogg")
+    n_bgm = 0
+    if not args.skip_bgm:
+        n_bgm = copy_assets(work / "converted" / "bgm", game / "assets" / "bgm", "*.ogg")
     extract_menu_backdrop(iso, game / "assets" / "images" / "menu" / "menu_bg.png")
 
     # 6. optional Ren'Py check / launch
     print("\n[6/6] done")
-    print(f"  backgrounds: {n_bg}   character frames: {n_ch}   voices: {n_vo}")
+    print(f"  backgrounds: {n_bg}   character frames: {n_ch}   voices: {n_vo}   bgm tracks: {n_bgm}")
     if args.lint or args.run:
         if args.renpy is None:
             raise SystemExit("--lint/--run require --renpy <path to renpy.exe>")

@@ -19,6 +19,8 @@ The original game's complex menus are out of scope.
       alignment.
 - [x] Voicelines (3,179) decoded from SPU2 ADPCM to OGG at 44.1 kHz.
 - [x] Mouth flap while a voice plays.
+- [x] BGM: Sony CSL HD/SQ/BD parsed and synthesised to OGG (22 used tracks),
+      played/stopped at `op 0x13` / `op 0x14`.
 - [x] Simple custom load/save menu (`A000\A013` backdrop).
 - [x] Basic VN settings: music/voice/sound volume, text speed, auto-forward,
       textbox opacity and fullscreen.
@@ -38,8 +40,12 @@ The original game's complex menus are out of scope.
 
 ### M2 - Audio
 
-- [ ] IECS/SPU2 synthesiser for BGM (`sreV`/`daeH`/`uqeS` + VAB) -> OGG.
-- [ ] Play/stop BGM at `op 0x13` / `op 0x14`.
+- [x] CSL HD/SQ/BD parser + VAG ADPCM synthesiser -> OGG (`tools/iecs.py`,
+      `tools/render_bgm.py`).
+- [x] Play/stop BGM at `op 0x13` / `op 0x14`.
+- [ ] Use the original loop points (intro + loop body) instead of looping the
+      whole rendered file.
+- [ ] Recreate the SPU2 ADSR envelopes for closer note articulation.
 - [ ] Drive the mouth from `LOC_RSYNC_R00` per-voice sync data instead of the
       fixed ~12 Hz flap.
 
@@ -67,6 +73,8 @@ The original game's complex menus are out of scope.
 - Sprites: `stand_brc` -> `A018` (body), `LOC_KUTI_R00` -> `A01A` (mouth).
 - Voices: `CDXA_Play2` -> `TBL_A980` -> `A980`..`A983`; 2 header bytes + 14
   data bytes per block, 44.1 kHz.
+- BGM: `op 0x13` id -> table at `0x2d0c60` -> HD/SQ/BD triplet
+  (`A%03X`, numbers `0x40 + 3N`..`0x42 + 3N`); see `docs/bgm.md`.
 - See `docs/opcode-map.md` for the full opcode and format details.
 
 ## Build
@@ -75,5 +83,5 @@ The original game's complex menus are out of scope.
 python build.py --iso MyMerryMay_EN.iso
 ```
 
-`--reuse-assets` skips re-extraction; `--programs`, `--skip-voices`, `--lint`
-and `--run` are available. `ffmpeg` must be on `PATH`.
+`--reuse-assets` skips re-extraction; `--programs`, `--skip-voices`,
+`--skip-bgm`, `--lint` and `--run` are available. `ffmpeg` must be on `PATH`.

@@ -79,16 +79,19 @@ def render(
     cg_manifest: dict[str, dict] | None,
     char_manifest: dict[str, dict] | None = None,
     voice_manifest: dict[str, dict] | None = None,
+    bgm_manifest: dict[str, dict] | None = None,
 ) -> str:
     manifest = cg_manifest or {}
     char_available = set((char_manifest or {}).keys())
     voice_available = set((voice_manifest or {}).keys())
+    bgm_files = {int(k): v.get("file") for k, v in (bgm_manifest or {}).items()}
     used: dict[str, str] = {}
     nodes = scene.get("nodes", [])
     char_pos: dict[int, int] = {}
     char_state: dict[int, int] = {}
     last_char_id = -1
     pending_voice: int | None = None
+    current_bgm: int | None = None
     nvl_mode = False
     defined_labels = {
         n["label_id"] for n in nodes if n["kind"] == "command" and n["op"] == 0x08
@@ -251,8 +254,18 @@ def render(
             char_state.clear()
             last_char_id = -1
             lines.append(f"    $ mark_cg_seen({bg_id})")
-        elif op == 0x13:
-            lines.append(f"    # bgm {node.get('bgm_id')} (IECS, not rendered yet)")
+        elif op == 0x13:  # BgmPlay
+            bgm_id = node.get("bgm_id")
+            filename = bgm_files.get(bgm_id) if bgm_id is not None else None
+            if filename and bgm_id != current_bgm:
+                lines.append(f'    play music "assets/bgm/{filename}" fadeout 0.5 fadein 0.5')
+                current_bgm = bgm_id
+            elif not filename:
+                lines.append(f"    # bgm {bgm_id} not rendered")
+        elif op == 0x14:  # BgmStop
+            if current_bgm is not None:
+                lines.append("    stop music fadeout 0.5")
+                current_bgm = None
         elif op == 0x3B and node.get("wait_frames"):
             lines.append(f"    pause {node['wait_frames'] / 60.0:.2f}")
         elif op == 0x06:
@@ -325,6 +338,7 @@ def main() -> None:
     parser.add_argument("--cg-manifest", type=Path, help="manifest from tools/cg_extract.py")
     parser.add_argument("--char-manifest", type=Path, help="manifest from tools/sprite_compose.py")
     parser.add_argument("--voice-manifest", type=Path, help="manifest from tools/voice_extract.py")
+    parser.add_argument("--bgm-manifest", type=Path, help="manifest from tools/render_bgm.py")
     parser.add_argument("--images-out", type=Path, help="optional images .rpy path")
     parser.add_argument("--cg-subdir", default="assets/images/cg", help="image path prefix in game/")
     parser.add_argument("--char-subdir", default="assets/images/characters", help="character path prefix in game/")
@@ -340,9 +354,15 @@ def main() -> None:
     voice_manifest = None
     if args.voice_manifest and args.voice_manifest.exists():
         voice_manifest = json.loads(args.voice_manifest.read_text(encoding="utf-8"))
+    bgm_manifest = None
+    if args.bgm_manifest and args.bgm_manifest.exists():
+        bgm_manifest = json.loads(args.bgm_manifest.read_text(encoding="utf-8"))
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(render(scene, args.label, manifest, char_manifest, voice_manifest), encoding="utf-8")
+    args.out.write_text(
+        render(scene, args.label, manifest, char_manifest, voice_manifest, bgm_manifest),
+        encoding="utf-8",
+    )
     if args.characters_out:
         args.characters_out.parent.mkdir(parents=True, exist_ok=True)
         args.characters_out.write_text(render_characters(scene), encoding="utf-8")

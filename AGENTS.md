@@ -104,6 +104,10 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
   `char_NNNN_0/1.png`.
 - `tools/voice_extract.py` — decodes CD-XA ADPCM voices from `A980`..`A983`
   (22050 Hz) to OGG/WAV.
+- `tools/iecs.py` — Sony CSL HD/SQ/BD parser and software synthesiser
+  (programs/keymaps/samples/VAG + Sony-MIDI sequence -> 44.1 kHz stereo).
+- `tools/render_bgm.py` — renders the used BGM triplets to OGG via the BGM id
+  table at `0x2d0c60`.
 - `tools/build_game.py` — decodes/renders all story blocks, merges characters,
   generates images, and writes the mouth-flap helper.
 - `.gitignore`, `LICENSE` (MIT for our code only), `README.md`, `AGENTS.md` scaffolded.
@@ -131,9 +135,12 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
    unknown opcodes; `tools/build_game.py` generates 18 scenes, 5,112 dialogue
    lines (36,616 words), 14 menus, and merged character definitions. Gotos that
    cross a block's string pool are handled by resuming at the next `op 0x08`.
-7. **Audio** (next big item): BGM is sequenced IECS (`sreV`/`daeH`/`uqeS` + VAB
-   sample bank), not streamed. Needs a PS2 IECS/SPU2 synthesiser to render to
-   WAV/OGG; voice is CDXA in `A980`.
+7. ~~BGM~~ **DONE (synthesis)**. BGM is sequenced Sony CSL **HD/SQ/BD**
+   (`gorP/tesS/lpmS/igaV` + `idiM` + VAG bank), played by `MODMIDI`/`MODHSYN`.
+   `tools/iecs.py` parses all three and synthesises notes through the game's
+   programs; `tools/render_bgm.py` renders the used tracks to OGG. `op 0x13`
+   plays, `op 0x14` stops. Format notes: `docs/bgm.md`. The ADSR/LFO are
+   approximated, and the intro+loop file is looped whole.
 8. ~~Character sprites~~ **DONE (extraction + display)**. `op 0x04/0x05` carry a
    global sprite index resolved through `stand_brc` (body -> `A018`) and
    `LOC_KUTI_R00` (mouth -> `A01A`); `tools/sprite_extract.py` +

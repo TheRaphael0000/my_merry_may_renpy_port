@@ -54,6 +54,7 @@ def main() -> None:
     parser.add_argument("--cg-manifest", type=Path)
     parser.add_argument("--char-manifest", type=Path)
     parser.add_argument("--voice-manifest", type=Path)
+    parser.add_argument("--bgm-manifest", type=Path)
     parser.add_argument("--program", type=int, default=1)
     parser.add_argument("--blocks", default="0", help="e.g. 0-17 or 0,3,5")
     parser.add_argument("--game", type=Path, default=Path("game"))
@@ -74,6 +75,9 @@ def main() -> None:
     voice_manifest = None
     if args.voice_manifest and args.voice_manifest.exists():
         voice_manifest = json.loads(args.voice_manifest.read_text(encoding="utf-8"))
+    bgm_manifest = None
+    if args.bgm_manifest and args.bgm_manifest.exists():
+        bgm_manifest = json.loads(args.bgm_manifest.read_text(encoding="utf-8"))
 
     script_dir = args.game / "script"
     script_dir.mkdir(parents=True, exist_ok=True)
@@ -106,7 +110,8 @@ def main() -> None:
         out = script_dir / f"sc_{scene_name}.rpy"
         if not args.decode_only:
             out.write_text(
-                rr.render(ir, scene_name, manifest, char_manifest, voice_manifest), encoding="utf-8"
+                rr.render(ir, scene_name, manifest, char_manifest, voice_manifest, bgm_manifest),
+                encoding="utf-8",
             )
         written.append(scene_name)
 
