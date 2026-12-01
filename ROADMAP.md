@@ -1,13 +1,15 @@
 # Roadmap
 
 Status of the My Merry May PC port. The opening and main story are playable;
-the remaining work is mostly about connecting every scene and non-voice audio.
+the remaining work is mostly about connecting every scene, non-voice audio and
+the original title/pause shell.
 
 ## Scope
 
 Core gameplay: backgrounds, script, choices/branching, character sprites,
 voicelines, scene flow, and a simple custom load/save menu using ISO art.
-The original game's complex menus are out of scope.
+The original game's complex menus are out of scope, except the title screen and
+pause-menu shell described in M5.
 
 ## Current state
 
@@ -26,7 +28,7 @@ The original game's complex menus are out of scope.
       using the game's own track names.
 - [x] Simple custom load/save menu (`A000\A013` backdrop).
 - [x] Basic VN settings: music/voice/sound volume, text speed, auto-forward,
-      textbox opacity and fullscreen.
+      textbox opacity/colour and fullscreen.
 - [x] CG gallery of seen event CGs (`cgf3m`), reachable from the main and pause
       menus.
 - [x] Ren'Py 8.6.2 lint clean; launch without traceback.
@@ -60,13 +62,47 @@ The original game's complex menus are out of scope.
 - [ ] Apply `ChrSclAuto` scaling; handle `ChrDspw` (0x40) and
       `ViewBgChar` (0x3c).
 - [ ] Refine character positions and transitions.
-- [ ] Optional: title/menu art and save thumbnails.
+- [ ] Optional: save thumbnails and remaining menu art.
 
 ### M4 - Robustness
 
 - [ ] Coverage checker: every referenced CG/BGM/voice id exists.
 - [ ] Clear errors for a missing ISO/ELF/overlay or `ffmpeg`.
 - [ ] Document remaining approximations.
+
+### M5 - Original title screen and pause shell
+
+#### Pause menu
+
+- [ ] Make the pause menu background transparent (keep the current scene visible
+      behind it; remove the dark full-screen backdrop).
+- [ ] Order the buttons vertically, top to bottom: **Save, Load, Quick Save,
+      Quick Load, Options, Controls, Quit Game, Back**.
+- [ ] Add the Controls entry (keyboard/gamepad bindings), either a simple
+      Ren'Py screen or the original's control reference art.
+
+#### Menu sound design
+
+- [ ] Reuse the original game's sounds for menu navigation: play the cursor
+      move sound when the selection moves with the arrow keys, and the
+      confirm/select sound when an option is chosen. Locate the SE ids in the
+      original menu code / `SeSta` calls, extract them and wire them to the
+      port's menus.
+
+#### Title screen
+
+- [ ] Add a "Press Start" title screen using `cg_339_00`.
+- [ ] Determine where `cg_340_00` is used. Likely the post-completion variant
+      of the title; switch to it once the game has been completed (find the
+      flag the original checks).
+- [ ] Add the *My Merry May* logo in the top right and the KID logo at the
+      bottom centre, matching the original layout (check the original code and
+      use the ISO art).
+- [ ] Add the "Press Start Button" graphic/sprite.
+- [ ] After a delay, transition into the animated title: multiple CGs layered
+      as overlays, using `cg_331_00`..`cg_338_00`. Reverse-engineer the exact
+      order, timing, layering and transitions from the original code and
+      reproduce the sequence.
 
 ## Technical notes
 
