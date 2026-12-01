@@ -152,17 +152,17 @@ screen main_menu():
             vbox:
                 spacing 6
                 textbutton "New Game" action Start() style "menu_button"
-                textbutton "Chapter Select" action ShowMenu("chapter_select") style "menu_button"
-                textbutton "Gallery" action ShowMenu("gallery") style "menu_button"
-                textbutton "Music" action ShowMenu("music_room") style "menu_button"
-                textbutton "Load" action ShowMenu("custom_load") style "menu_button"
-                textbutton "Settings" action ShowMenu("preferences") style "menu_button"
+                textbutton "Chapter Select" action Show("chapter_select") style "menu_button"
+                textbutton "Gallery" action Show("gallery") style "menu_button"
+                textbutton "Music" action Show("music_room") style "menu_button"
+                textbutton "Load" action Show("custom_load") style "menu_button"
+                textbutton "Settings" action Show("preferences") style "menu_button"
                 textbutton "Quit" action Quit(confirm=False) style "menu_button"
 
 
 screen chapter_select():
-    tag menu
-    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
+    modal True
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("chapter_select")]
     add "menu_bg"
     frame:
         background "#000000cc"
@@ -182,12 +182,12 @@ screen chapter_select():
                 spacing 2
                 for scene_label, title in CHAPTERS:
                     textbutton f"{scene_label}  {title}" action [Stop("music", fadeout=0.5), Start(scene_label)] style "menu_button"
-            textbutton "Return" action Return() style "menu_button" activate_sound "assets/se/menu_close.ogg"
+            textbutton "Return" action Hide("chapter_select") style "menu_button" activate_sound "assets/se/menu_close.ogg"
 
 
 screen gallery():
-    tag menu
-    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
+    modal True
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("gallery")]
     add "menu_bg"
     frame:
         background "#000000cc"
@@ -215,7 +215,7 @@ screen gallery():
                             background "#222222"
                             xysize (140, 105)
                             text "???" align (0.5, 0.5) style "menu_button_text"
-            textbutton "Back" action Return() style "menu_button" activate_sound "assets/se/menu_close.ogg"
+            textbutton "Back" action Hide("gallery") style "menu_button" activate_sound "assets/se/menu_close.ogg"
 
 
 screen cg_view(cg_id):
@@ -228,8 +228,8 @@ screen cg_view(cg_id):
 
 
 screen music_room():
-    tag menu
-    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
+    modal True
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("music_room")]
     add "menu_bg"
     frame:
         background "#000000cc"
@@ -255,12 +255,12 @@ screen music_room():
             hbox:
                 spacing 12
                 textbutton "Stop" action Stop("music") style "menu_button"
-                textbutton "Back" action Return() style "menu_button" activate_sound "assets/se/menu_close.ogg"
+                textbutton "Back" action Hide("music_room") style "menu_button" activate_sound "assets/se/menu_close.ogg"
 
 
 screen preferences():
-    tag menu
-    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
+    modal True
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("preferences")]
     add "menu_bg"
     frame:
         background "#000000cc"
@@ -319,7 +319,7 @@ screen preferences():
             hbox:
                 spacing 12
                 textbutton "Fullscreen" action Preference("display", "toggle") style "menu_button"
-                textbutton "Return" action Return() style "menu_button" activate_sound "assets/se/menu_close.ogg"
+                textbutton "Return" action Hide("preferences") style "menu_button" activate_sound "assets/se/menu_close.ogg"
 
 
 screen say(who, what):
@@ -342,12 +342,12 @@ screen say(who, what):
 
 
 screen custom_save():
-    tag menu
-    use custom_file_slots("Save")
+    modal True
+    use custom_file_slots("Save", "custom_save")
 
 screen custom_load():
-    tag menu
-    use custom_file_slots("Load")
+    modal True
+    use custom_file_slots("Load", "custom_load")
 
 
 screen custom_pause():
@@ -366,12 +366,12 @@ screen custom_pause():
         padding (22, 14)
         vbox:
             spacing 3
-            textbutton "Save" action ShowMenu("custom_save") style "pause_button"
-            textbutton "Load" action ShowMenu("custom_load") style "pause_button"
+            textbutton "Save" action Show("custom_save") style "pause_button"
+            textbutton "Load" action Show("custom_load") style "pause_button"
             textbutton "Quick Save" action QuickSave() style "pause_button"
             textbutton "Quick Load" action QuickLoad() style "pause_button"
-            textbutton "Options" action ShowMenu("preferences") style "pause_button"
-            textbutton "Controls" action ShowMenu("controls") style "pause_button"
+            textbutton "Options" action Show("preferences") style "pause_button"
+            textbutton "Controls" action Show("controls") style "pause_button"
             textbutton "Quit Game" action Show("quit_confirm") style "pause_button"
             textbutton "Back" action Return() style "pause_button" activate_sound "assets/se/menu_close.ogg"
 
@@ -415,8 +415,8 @@ screen quit_confirm():
 
 
 screen controls():
-    tag menu
-    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
+    modal True
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("controls")]
     frame:
         background textbox_background()
         xalign 0.5
@@ -434,7 +434,7 @@ screen controls():
             text "H — hide the text window" style "menu_button_text"
             text "S — screenshot" style "menu_button_text"
             text "Alt + Enter — fullscreen" style "menu_button_text"
-            textbutton "Back" action Return() style "menu_button" activate_sound "assets/se/menu_close.ogg"
+            textbutton "Back" action Hide("controls") style "menu_button" activate_sound "assets/se/menu_close.ogg"
 
 
 screen choice(items):
@@ -477,9 +477,8 @@ screen choice(items):
                             null width 22
 
 
-screen custom_file_slots(title):
-    tag menu
-    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
+screen custom_file_slots(title, me):
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide(me)]
     add "menu_bg"
     frame:
         background "#000000cc"
@@ -505,7 +504,7 @@ screen custom_file_slots(title):
                             text FileTime(i, format="%m-%d %H:%M", empty="empty"):
                                 style "menu_button_text"
                                 size 12
-            textbutton "Back" action Return() style "menu_button" activate_sound "assets/se/menu_close.ogg"
+            textbutton "Back" action Hide(me) style "menu_button" activate_sound "assets/se/menu_close.ogg"
 
 
 # Full-screen text mode (the original game hides the ADV window for narration).
