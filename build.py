@@ -89,6 +89,41 @@ def extract_menu_backdrop(iso_path: Path, out_png: Path) -> None:
     print(f"menu backdrop -> {out_png}")
 
 
+# The four message-window colours of the original game (OptWinColMsg:
+# Green/Blue/Red/Black).  ``objSerihuWindow`` picks one of these RGB triples
+# from ``game_system[0] & 0xf`` and scales them x2 when drawing, so the
+# on-screen accent is the doubled value and the body is roughly half of it.
+TEXTBOX_PALETTE = {
+    "green": (0, 105, 95),
+    "blue": (78, 70, 128),
+    "red": (128, 40, 85),
+    "black": (100, 100, 100),
+}
+
+
+def write_textbox_frames(out_dir: Path) -> None:
+    """Generate 9-slice ADV-window frames for each original colour.
+
+    The window is a dark body with a bright 2 px accent border and rounded
+    corners.  Each frame is 48x48 so Ren'Py's ``Frame(..., 12, 12)`` can
+    stretch it to any size.
+    """
+    from PIL import Image, ImageDraw
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    radius, border = 10, 2
+    for name, (r, g, b) in TEXTBOX_PALETTE.items():
+        body = (r // 2, g // 2, b // 2, 255)
+        edge = (min(255, r * 2), min(255, g * 2), min(255, b * 2), 255)
+        image = Image.new("RGBA", (48, 48), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(image)
+        draw.rounded_rectangle(
+            (0, 0, 47, 47), radius=radius, fill=body, outline=edge, width=border
+        )
+        image.save(out_dir / f"textbox_{name}.png")
+    print(f"textbox frames -> {out_dir}")
+
+
 def copy_assets(src: Path, dst: Path, pattern: str) -> int:
     dst.mkdir(parents=True, exist_ok=True)
     files = sorted(src.glob(pattern))
@@ -220,6 +255,7 @@ def main() -> None:
     if not args.skip_bgm:
         n_bgm = copy_assets(work / "converted" / "bgm", game / "assets" / "bgm", "*.ogg")
     extract_menu_backdrop(iso, game / "assets" / "images" / "menu" / "menu_bg.png")
+    write_textbox_frames(game / "assets" / "images" / "menu")
 
     # 6. optional Ren'Py check / launch
     print("\n[6/6] done")

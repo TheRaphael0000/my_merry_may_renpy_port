@@ -154,6 +154,13 @@ All eight programmes (O0..O7) decode and render end to end.
   `0484` is shared, so only the slot history identifies her). **Awaiting a
   user re-test of that scene; slot windows/arguments are the tuning knobs if
   another line raises the wrong character.**
+- **ADV window colours (2026-12-01):** the original's four window colors
+  (OptWinColMsg: Green/Blue/Red/Black) are selected by
+  `game_system[0] & 0xf` in `objSerihuWindow` (0x15c730) and drawn at 2x. Ported
+  as `persistent.textbox_color` in the settings screen; `build.py`'s
+  `write_textbox_frames` generates 9-slice `textbox_<color>.png` frames (dark
+  body = half the palette value, bright accent border = doubled value), and the
+  existing opacity slider still applies via a `Transform`.
 - Layout details: frame drawn at `CHAR_SCALE = 0.75` (512 → 384 px),
   bottom-anchored at `ypos 96`; characters are laid out by their alpha bounding
   box so the visible artwork is centred on the scripted x; pairs are pushed

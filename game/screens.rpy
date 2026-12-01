@@ -30,9 +30,34 @@ style menu_button_text is button_text:
 
 
 default persistent.textbox_alpha = 0.75
+default persistent.textbox_color = "black"
 default persistent.seen_cgs = set()
 
 init python:
+    # The original game's message-window accent colours.  ``objSerihuWindow``
+    # reads ``game_system[0] & 0xf`` and doubles the value when drawing, so
+    # these are the half-scale palette entries behind OptWinColMsg's four
+    # options (Green, Blue, Red, Black).  build.py turns each one into a
+    # 9-slice frame whose body is the same hue at half value.
+    TEXTBOX_COLORS = [
+        ("Green", (0, 105, 95)),
+        ("Blue", (78, 70, 128)),
+        ("Red", (128, 40, 85)),
+        ("Black", (100, 100, 100)),
+    ]
+
+    def textbox_background():
+        wanted = (persistent.textbox_color or "black").lower()
+        if not any(label.lower() == wanted for label, _ in TEXTBOX_COLORS):
+            wanted = "black"
+        alpha = persistent.textbox_alpha
+        if alpha is None:
+            alpha = 0.75
+        return Transform(
+            Frame("assets/images/menu/textbox_%s.png" % wanted, 12, 12),
+            alpha=alpha,
+        )
+
     def mark_cg_seen(cg_id):
         seen = persistent.seen_cgs
         if seen is None:
@@ -199,6 +224,20 @@ screen preferences():
                 spacing 10
                 text "Textbox opacity" style "menu_button_text" xsize 170
                 bar value FieldValue(persistent, "textbox_alpha", range=1.0) style "pref_bar"
+            hbox:
+                spacing 8
+                text "Textbox color" style "menu_button_text" xsize 170
+                for cname, rgb in TEXTBOX_COLORS:
+                    button:
+                        action SetField(persistent, "textbox_color", cname.lower())
+                        padding (6, 2)
+                        hbox:
+                            spacing 5
+                            add Solid(tuple(min(255, c * 2) for c in rgb)) xysize (14, 14) yalign 0.5
+                            if (persistent.textbox_color or "black").lower() == cname.lower():
+                                text cname style "menu_button_text" color "#ffdd88"
+                            else:
+                                text cname style "menu_button_text"
             text "Fast-forward" style "menu_label" size 20
             hbox:
                 spacing 14
@@ -214,7 +253,7 @@ screen preferences():
 screen say(who, what):
     window:
         id "window"
-        background Solid((0, 0, 0, int(255 * persistent.textbox_alpha)))
+        background textbox_background()
         xalign 0.5
         yalign 1.0
         xsize 620
