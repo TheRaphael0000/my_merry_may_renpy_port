@@ -397,9 +397,7 @@ screen pause_confirm(message, yes_action):
                 hovered SetScreenVariable("focused", 0)
                 fixed:
                     xfill True
-                    if focused == 0:
-                        add "assets/images/menu/choice_glow.png" xysize (176, 18) xalign 0.5 yalign 0.5
-                    text "Yes" style "menu_button_text" size 15 color ("#1a1a1a" if focused == 0 else "#e0e0e0") xalign 0.5 yalign 0.5
+                    text "Yes" style "menu_button_text" size 15 color ("#ffdd88" if focused == 0 else "#e0e0e0") xalign 0.5 yalign 0.5
             button:
                 action Hide("pause_confirm")
                 xfill True
@@ -407,9 +405,7 @@ screen pause_confirm(message, yes_action):
                 hovered SetScreenVariable("focused", 1)
                 fixed:
                     xfill True
-                    if focused == 1:
-                        add "assets/images/menu/choice_glow.png" xysize (176, 18) xalign 0.5 yalign 0.5
-                    text "No" style "menu_button_text" size 15 color ("#1a1a1a" if focused == 1 else "#e0e0e0") xalign 0.5 yalign 0.5
+                    text "No" style "menu_button_text" size 15 color ("#ffdd88" if focused == 1 else "#e0e0e0") xalign 0.5 yalign 0.5
 
 
 screen controls():
