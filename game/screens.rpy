@@ -277,24 +277,46 @@ screen custom_load():
 
 screen custom_pause():
     tag menu
-    add "menu_bg"
+    # The original pause menu sits on the live scene (no dimmed backdrop) and
+    # uses the same rounded message-window frame as the dialogue box.
     frame:
-        background "#000000cc"
-        xalign 0.5
+        background textbox_background()
+        xalign 0.80
         yalign 0.5
-        xsize 340
-        ysize 320
-        padding (24, 18)
+        xsize 250
+        padding (24, 20)
         vbox:
-            spacing 8
-            text "Paused" style "menu_label"
-            textbutton "Resume" action Return() style "menu_button"
+            spacing 10
             textbutton "Save" action ShowMenu("custom_save") style "menu_button"
             textbutton "Load" action ShowMenu("custom_load") style "menu_button"
-            textbutton "Settings" action ShowMenu("preferences") style "menu_button"
-            textbutton "Gallery" action ShowMenu("gallery") style "menu_button"
-            textbutton "Music" action ShowMenu("music_room") style "menu_button"
-            textbutton "Main Menu" action MainMenu() style "menu_button"
+            textbutton "Quick Save" action QuickSave() style "menu_button"
+            textbutton "Quick Load" action QuickLoad() style "menu_button"
+            textbutton "Options" action ShowMenu("preferences") style "menu_button"
+            textbutton "Controls" action ShowMenu("controls") style "menu_button"
+            textbutton "Quit Game" action Quit(confirm=True) style "menu_button"
+            textbutton "Back" action Return() style "menu_button"
+
+
+screen controls():
+    tag menu
+    frame:
+        background textbox_background()
+        xalign 0.5
+        yalign 0.5
+        xsize 440
+        padding (26, 20)
+        vbox:
+            spacing 6
+            text "Controls" style "menu_label"
+            text "Left click / Space / Enter — advance" style "menu_button_text"
+            text "Right click / Esc — pause menu" style "menu_button_text"
+            text "Arrow keys — move through menus" style "menu_button_text"
+            text "Ctrl (hold) — skip" style "menu_button_text"
+            text "Tab — toggle skipping" style "menu_button_text"
+            text "H — hide the text window" style "menu_button_text"
+            text "S — screenshot" style "menu_button_text"
+            text "Alt + Enter — fullscreen" style "menu_button_text"
+            textbutton "Back" action Return() style "menu_button"
 
 
 screen custom_file_slots(title):

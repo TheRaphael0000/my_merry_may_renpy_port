@@ -74,12 +74,13 @@ pause-menu shell described in M5.
 
 #### Pause menu
 
-- [ ] Make the pause menu background transparent (keep the current scene visible
+- [x] Make the pause menu background transparent (keep the current scene visible
       behind it; remove the dark full-screen backdrop).
-- [ ] Order the buttons vertically, top to bottom: **Save, Load, Quick Save,
+- [x] Order the buttons vertically, top to bottom: **Save, Load, Quick Save,
       Quick Load, Options, Controls, Quit Game, Back**.
-- [ ] Add the Controls entry (keyboard/gamepad bindings), either a simple
+- [x] Add the Controls entry (keyboard/gamepad bindings), either a simple
       Ren'Py screen or the original's control reference art.
+- [ ] Match the original pause-menu window position/size exactly.
 
 #### Menu sound design
 
