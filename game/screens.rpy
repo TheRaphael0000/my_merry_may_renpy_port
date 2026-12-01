@@ -128,9 +128,9 @@ screen main_menu():
 
     if not started and title_movie:
         add Movie(play=("assets/video/title_241.mpg" if persistent.game_cleared else "assets/video/title_240.mpg"), size=(640, 480), loop=False)
-        key "dismiss" action [SetScreenVariable("title_movie", False), Play("music", "assets/bgm/bgm_001.ogg", loop=True)]
-        key "game_menu" action [SetScreenVariable("title_movie", False), Play("music", "assets/bgm/bgm_001.ogg", loop=True)]
-        timer (106.0 if persistent.game_cleared else 112.0) action [SetScreenVariable("title_movie", False), Play("music", "assets/bgm/bgm_001.ogg", loop=True)]
+        key "dismiss" action SetScreenVariable("title_movie", False)
+        key "game_menu" action SetScreenVariable("title_movie", False)
+        timer (104.6 if persistent.game_cleared else 110.2) action SetScreenVariable("title_movie", False)
     else:
         add ("cg_340_00" if persistent.game_cleared else "cg_339_00")
         add "assets/images/title/title_logo.png":
@@ -159,7 +159,7 @@ screen main_menu():
                 hover_sound None
                 activate_sound "assets/se/title_start.ogg"
                 action SetScreenVariable("started", True)
-            timer 8.0 action [Stop("music"), SetScreenVariable("title_movie", True)]
+            timer 17.02 action SetScreenVariable("title_movie", True)
         else:
             key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), SetScreenVariable("started", False)]
             frame:

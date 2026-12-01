@@ -129,11 +129,11 @@ except the title screen, pause shell and load/save layout in M5/M8.
       in-game it opens the pause menu.
 - [ ] Match the original title font/positions exactly.
 - [x] After a delay, play the original title/opening movie: the "CG overlay"
-      animation is the 110 s A240 MPEG-2 movie (104 s A241 for the cleared
-      variant). build.py copies both to `assets/video/`; the title screen plays
-      A240/A241 after 8 s idle and skips on click.
-- [ ] Verify the exact idle delay and A240/A241 selection from
-      `omemTitleRoop` (currently 8 s and cleared -> A241).
+      animation is the 110 s A240 MPEG-2 movie (104.4 s A241 for the cleared
+      variant), video-only. The title alternates: 1021 frames (~17.02 s) of the
+      Press Start view, then the movie, then back; the menu BGM keeps playing.
+- [x] Verify the idle delay and A240/A241 selection from `omemTitleRoop`
+      (1021-frame timer; A241 when cleared).
 
 ### M6 - Sound design
 

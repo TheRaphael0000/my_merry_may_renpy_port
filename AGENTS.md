@@ -187,10 +187,11 @@ All eight programmes (O0..O7) decode and render end to end.
   stage: `cg_339_00` (or `cg_340_00` when `persistent.game_cleared`), the large
   My Merry May logo cropped from `A000\A007` at top right, a ©KID line at the
   bottom centre, and a blinking PRESS START BUTTON. Clicking/Enter plays
-  `title_start.ogg` and reveals the menu. After 8 s idle it plays the original
-  A240 title/opening movie (A241 when cleared) as an attract loop, skippable by
-  click/Enter. The animated sequence is a movie, not separate CG overlays. The
-  completion-flag setter is still pending.
+  `title_start.ogg` and reveals the menu. The title alternates every 1021
+  frames (~17.02 s) with the original video-only A240 movie (A241 when
+  cleared): title view -> movie -> title view, with the menu BGM playing
+  throughout; click/Enter skips the movie. The completion-flag setter is still
+  pending.
 - **Menu sound effects (2026-12-01):** the common SE bank is `vab_data[0]` =
   A040 (HD) + A041 (SQ) + A042 (VAG); `tools/se_extract.py` decodes all 15 VAG
   one-shots to `assets/se/se_00..14.ogg`. Confirmed assignments: title Start
