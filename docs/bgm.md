@@ -96,6 +96,10 @@ Sony's MIDI variant differs from SMF:
 - loops are NRPN controllers: `CC99=0, CC6=id` marks a loop start and
   `CC99=1, CC6=id, CC38=n` jumps back to it (`n=0` = forever).
 
+The port also exposes a **Music** screen (main and pause menus) listing all 30
+rendered tracks with the game's names, so the menu theme can be auditioned and
+changed without rebuilding.
+
 ## Rendering
 
 `tools/render_bgm.py`:

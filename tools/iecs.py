@@ -381,7 +381,13 @@ def _find_loop(seq: Sequence) -> None:
 # synthesis
 # ---------------------------------------------------------------------------
 class Synth:
-    """Resolve notes to VAG samples and mix one sequence."""
+    """Resolve notes to VAG samples and mix one sequence.
+
+    Samples are band-limited to the highest pitch they are played at before
+    resampling, and resampling uses linear interpolation.  Without that a fast
+    note folds the sample's upper harmonics back into the audible range and the
+    mix turns to noise.
+    """
 
     def __init__(self, bank: Bank, body: bytes, sample_rate: int = 44100) -> None:
         self.bank = bank
@@ -399,6 +405,26 @@ class Synth:
                 pcm, flags = decode_vag(self.body[vag.offset:end])
                 self._cache[index] = vag_playable(pcm, flags, vag.loop)
         return self._cache[index]
+
+    @staticmethod
+    def _bandlimit(pcm: np.ndarray, max_pitch: float) -> np.ndarray:
+        """Low-pass at ``Nyquist / max_pitch`` so fast playback cannot alias.
+
+        The final downsample to 44.1 kHz happens upstream; here the source is
+        only limited to the bandwidth the highest note will need.
+        """
+        cutoff = 1.0 / max_pitch
+        if cutoff >= 0.98 or len(pcm) < 32:
+            return pcm
+        spectrum = np.fft.rfft(pcm.astype(np.float64))
+        freqs = np.linspace(0.0, 1.0, len(spectrum))
+        taper = 0.8 * cutoff
+        gain = np.ones(len(spectrum))
+        band = (freqs >= taper) & (freqs < cutoff)
+        if taper < cutoff:
+            gain[band] = 0.5 + 0.5 * np.cos(np.pi * (freqs[band] - taper) / (cutoff - taper))
+        gain[freqs >= cutoff] = 0.0
+        return np.fft.irfft(spectrum * gain, n=len(pcm)).astype(np.float32)
 
     def render(self, seq: Sequence, stop_tick: int | None = None) -> np.ndarray:
         """Render to a float32 ``(frames, 2)`` array."""
@@ -432,33 +458,105 @@ class Synth:
         channel_volume = [100] * 16
         channel_pan = [64] * 16
         pending: dict[tuple[int, int], list[tuple[int, int, int, int, int]]] = {}
+        voices: list[tuple[int, int, int, int, int, int, int, int]] = []
 
-        def add_voice(start_tick: int, end_tick: int, ch: int, note: int, velocity: int,
-                      program: int, volume: int, pan: int) -> None:
+        for tick, status, hi, values in seq.events:
+            if status == 0xFF:
+                continue
+            ch = status & 0x0F
+            if hi == 0xC0:
+                channel_program[ch] = values[0]
+            elif hi == 0x90 and values[1] != 0:
+                pending.setdefault((ch, values[0]), []).append(
+                    (tick, values[1], channel_program[ch], channel_volume[ch], channel_pan[ch])
+                )
+            elif hi == 0x80 or (hi == 0x90 and values[1] == 0):
+                queue = pending.get((ch, values[0]))
+                if queue:
+                    start_tick, velocity, program, volume, pan = queue.pop(0)
+                    voices.append((start_tick, tick, ch, values[0], velocity, program, volume, pan))
+            elif hi == 0xB0:
+                if values[0] == 7:
+                    channel_volume[ch] = values[1]
+                elif values[0] == 10:
+                    channel_pan[ch] = values[1]
+
+        for (ch, note), queue in pending.items():
+            for start_tick, velocity, program, volume, pan in queue:
+                voices.append((start_tick, end_tick, ch, note, velocity, program, volume, pan))
+
+        # Highest pitch each sample is played at drives its band-limit.
+        max_pitch: dict[int, float] = {}
+        resolved = []
+        for voice in voices:
+            _st, _en, _ch, note, _vel, program, _vol, _pan = voice
             sample = self.bank.resolve(program, note)
             if sample is None:
-                return
-            pcm, loop_start, loop_end = self.vag(sample.vag)
-            if len(pcm) == 0:
-                return
+                resolved.append(None)
+                continue
+            pitch = 2.0 ** ((note - sample.base) / 12.0)
+            if pitch > max_pitch.get(sample.vag, 1.0):
+                max_pitch[sample.vag] = pitch
+            resolved.append(sample)
+
+        filtered: dict[int, tuple[np.ndarray, int | None, int | None]] = {}
+        for index, pitch in max_pitch.items():
+            pcm, loop_start, loop_end = self.vag(index)
+            filtered[index] = (self._bandlimit(pcm, pitch), loop_start, loop_end)
+
+        for voice, sample in zip(voices, resolved):
+            if sample is None:
+                continue
+            start_tick, end_tick, ch, note, velocity, program, volume, pan = voice
+            pcm, loop_start, loop_end = filtered.get(sample.vag, (np.zeros(0), None, None))
+            if len(pcm) < 2:
+                continue
             rate = self.bank.vags[sample.vag].rate
             ratio = 2.0 ** ((note - sample.base) / 12.0) * (rate / self.sr)
             start = int(tick_seconds(start_tick) * self.sr)
             end = int(tick_seconds(end_tick) * self.sr)
             length = end - start
             if length <= 0:
-                return
-            idx = np.arange(length, dtype=np.float64) * ratio
-            if loop_start is not None and loop_end is not None and loop_end > loop_start:
+                continue
+
+            position = np.arange(length, dtype=np.float64) * ratio
+            looped = loop_start is not None and loop_end is not None and loop_end > loop_start
+            if looped:
                 span = loop_end - loop_start
-                idx = np.where(idx >= loop_end, loop_start + np.mod(idx - loop_start, span), idx)
-            valid = idx < len(pcm)
+                position = np.where(position >= loop_end,
+                                    loop_start + np.mod(position - loop_start, span), position)
+            valid = position < len(pcm) - 3
             if not valid.all():
-                idx = idx[valid]
-                length = len(idx)
+                position = position[valid]
+                length = len(position)
                 if length == 0:
-                    return
-            segment = pcm[idx.astype(np.int64)].astype(np.float64)
+                    continue
+
+            # Catmull-Rom cubic interpolation; close to the SPU2's four-point
+            # interpolation and much smoother than nearest/linear.
+            i1 = position.astype(np.int64)
+            frac = (position - i1).astype(np.float32)
+            i0 = i1 - 1
+            i2 = i1 + 1
+            i3 = i1 + 2
+            i0 = np.maximum(i0, 0)
+            if looped:
+                i2 = np.where(i2 >= loop_end, loop_start + (i2 - loop_end), i2)
+                i3 = np.where(i3 >= loop_end, loop_start + (i3 - loop_end), i3)
+            else:
+                i2 = np.minimum(i2, len(pcm) - 1)
+                i3 = np.minimum(i3, len(pcm) - 1)
+            p0 = pcm[i0]
+            p1 = pcm[i1]
+            p2 = pcm[i2]
+            p3 = pcm[i3]
+            segment = 0.5 * (
+                2.0 * p1
+                + (-p0 + p2) * frac
+                + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * frac * frac
+                + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * frac * frac * frac
+            ).astype(np.float64)
+
             gain = (
                 (sample.volume / 127.0)
                 * (self.bank.programs[program].volume / 127.0)
@@ -468,10 +566,11 @@ class Synth:
             pan_value = max(-1.0, min(1.0, ((sample.pan - 64) + (pan - 64)) / 64.0))
             gl = gain * (1.0 - pan_value) * 0.5
             gr = gain * (1.0 + pan_value) * 0.5
-            attack = min(length, int(0.005 * self.sr))
+
+            attack = min(length, int(0.004 * self.sr))
             if attack:
                 segment[:attack] *= np.linspace(0.0, 1.0, attack)
-            release = min(length, int(0.09 * self.sr))
+            release = min(length, int(0.07 * self.sr))
             if release:
                 segment[-release:] *= np.linspace(1.0, 0.0, release)
             stop = start + length
@@ -481,31 +580,5 @@ class Synth:
                 stop = start + length
             left[start:stop] += segment * gl
             right[start:stop] += segment * gr
-
-        for tick, status, hi, values in seq.events:
-            if status == 0xFF:
-                continue
-            ch = status & 0x0F
-            if hi == 0xC0:
-                channel_program[ch] = values[0]
-            elif hi == 0x90:
-                pending.setdefault((ch, values[0]), []).append(
-                    (tick, values[1], channel_program[ch], channel_volume[ch], channel_pan[ch])
-                )
-            elif hi == 0x80:
-                queue = pending.get((ch, values[0]))
-                if queue:
-                    start_tick, velocity, program, volume, pan = queue.pop(0)
-                    add_voice(start_tick, tick, ch, values[0], velocity, program, volume, pan)
-            elif hi == 0xB0:
-                if values[0] == 7:
-                    channel_volume[ch] = values[1]
-                elif values[0] == 10:
-                    channel_pan[ch] = values[1]
-
-        # Any note left hanging stops at the end.
-        for (ch, note), queue in pending.items():
-            for start_tick, velocity, program, volume, pan in queue:
-                add_voice(start_tick, end_tick, ch, note, velocity, program, volume, pan)
 
         return np.stack([left, right], axis=1).astype(np.float32)

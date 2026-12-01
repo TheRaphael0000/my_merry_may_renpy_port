@@ -62,6 +62,7 @@ screen main_menu():
             textbutton "New Game" action Start() style "menu_button"
             textbutton "Chapter Select" action ShowMenu("chapter_select") style "menu_button"
             textbutton "Gallery" action ShowMenu("gallery") style "menu_button"
+            textbutton "Music" action ShowMenu("music_room") style "menu_button"
             textbutton "Load" action ShowMenu("custom_load") style "menu_button"
             textbutton "Settings" action ShowMenu("preferences") style "menu_button"
             textbutton "Quit" action Quit(confirm=False) style "menu_button"
@@ -129,6 +130,36 @@ screen cg_view(cg_id):
     add Solid("#000000")
     add ("cg_%03d_00" % cg_id) align (0.5, 0.5)
     textbutton "Back" action Hide("cg_view") xalign 0.98 yalign 0.02 style "menu_button"
+
+
+screen music_room():
+    tag menu
+    add "menu_bg"
+    frame:
+        background "#000000cc"
+        xalign 0.5
+        yalign 0.5
+        xsize 640
+        ysize 470
+        padding (16, 12)
+        vbox:
+            spacing 6
+            text "Music" style "menu_label"
+            text "Playing: [renpy.music.get_playing('music') or '—']" size 15
+            vpgrid:
+                cols 1
+                ysize 360
+                mousewheel True
+                draggable True
+                for bgm_id in sorted(BGM_FILES):
+                    hbox:
+                        spacing 10
+                        textbutton "Play" action Play("music", "assets/bgm/" + BGM_FILES[bgm_id]) style "menu_button"
+                        text BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) size 18
+            hbox:
+                spacing 12
+                textbutton "Stop" action Stop("music") style "menu_button"
+                textbutton "Back" action Return() style "menu_button"
 
 
 screen preferences():
@@ -223,6 +254,7 @@ screen custom_pause():
             textbutton "Load" action ShowMenu("custom_load") style "menu_button"
             textbutton "Settings" action ShowMenu("preferences") style "menu_button"
             textbutton "Gallery" action ShowMenu("gallery") style "menu_button"
+            textbutton "Music" action ShowMenu("music_room") style "menu_button"
             textbutton "Main Menu" action MainMenu() style "menu_button"
 
 

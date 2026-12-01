@@ -19,6 +19,7 @@ game/script/images.rpy
 game/script/voice.rpy
 game/script/chapters.rpy
 game/script/gallery.rpy
+game/script/bgm.rpy
 
 # Python / tooling byproducts
 __pycache__/

@@ -18,6 +18,7 @@ import argparse
 import json
 import re
 import struct
+import unicodedata
 from pathlib import Path
 
 from elf import ELF32
@@ -156,6 +157,32 @@ def main() -> None:
     (script_dir / "gallery.rpy").write_text(
         "# Generated: event-CG ids from cgf3m (the game's CG gallery).\n"
         "define CG_IDS = %r\n" % cg_ids,
+        encoding="utf-8",
+    )
+
+    # BGM gallery names (the game's music-room table at 0x2fba60) and the
+    # rendered files, so the port can offer a music player / pick a menu theme.
+    bgm_names: dict[int, str] = {}
+    try:
+        raw_names = elf.read_vaddr(0x2FBA60, 12 * 40)
+        for i in range(40):
+            ident, ptr, _length = struct.unpack_from("<III", raw_names, i * 12)
+            if ident < 1 or ident > 100:
+                break
+            text = elf.read_vaddr(ptr, 96).split(b"\x00")[0]
+            try:
+                text = text.decode("cp932")
+            except UnicodeDecodeError:
+                continue
+            name = unicodedata.normalize("NFKC", text).strip()
+            bgm_names[ident] = re.sub(r"^(\d+)\.", r"\1. ", name)
+    except KeyError:
+        pass
+    bgm_files = {int(k): v.get("file", "") for k, v in (bgm_manifest or {}).items()}
+    (script_dir / "bgm.rpy").write_text(
+        "# Generated: BGM gallery names and rendered files.\n"
+        "define BGM_NAMES = %r\n"
+        "define BGM_FILES = %r\n" % (dict(sorted(bgm_names.items())), dict(sorted(bgm_files.items()))),
         encoding="utf-8",
     )
 

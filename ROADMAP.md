@@ -19,9 +19,11 @@ The original game's complex menus are out of scope.
       alignment.
 - [x] Voicelines (3,179) decoded from SPU2 ADPCM to OGG at 44.1 kHz.
 - [x] Mouth flap while a voice plays.
-- [x] BGM: Sony CSL HD/SQ/BD parsed and synthesised to OGG (22 used tracks),
+- [x] BGM: Sony CSL HD/SQ/BD parsed and synthesised to OGG (all 30 tracks),
       played/stopped at `op 0x13` / `op 0x14`.
 - [x] Main-menu music: BGM id 1, "Spring colors" (the game's main theme).
+- [x] Music player screen (main and pause menus) to audition all 30 tracks,
+      using the game's own track names.
 - [x] Simple custom load/save menu (`A000\A013` backdrop).
 - [x] Basic VN settings: music/voice/sound volume, text speed, auto-forward,
       textbox opacity and fullscreen.
