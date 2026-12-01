@@ -426,8 +426,50 @@ class Synth:
         gain[freqs >= cutoff] = 0.0
         return np.fft.irfft(spectrum * gain, n=len(pcm)).astype(np.float32)
 
-    def render(self, seq: Sequence, stop_tick: int | None = None) -> np.ndarray:
-        """Render to a float32 ``(frames, 2)`` array."""
+    @staticmethod
+    def _adsr(sample: Sample) -> tuple[float, float, float, float, int]:
+        """Decode the bank's ADSR registers to (attack, decay, sustain, release, release_shift).
+
+        The bank stores both registers byte-swapped, and the shift values are
+        converted to perceptual time constants (larger shift = faster).
+        """
+        adsr1 = ((sample.adsr1 & 0xFF) << 8) | (sample.adsr1 >> 8)
+        adsr2 = ((sample.adsr2 & 0xFF) << 8) | (sample.adsr2 >> 8)
+        attack_shift = (adsr1 >> 4) & 0xF
+        decay_shift = (adsr1 >> 8) & 0xF
+        sustain = ((adsr1 >> 12) & 0x7) / 7.0
+        release_shift = (adsr2 >> 8) & 0x1F
+        attack = 0.5 * (0.003 / 0.5) ** (attack_shift / 15.0)
+        decay = 0.6 * (0.004 / 0.6) ** (decay_shift / 15.0)
+        release = 1.5 * (0.02 / 1.5) ** (release_shift / 31.0)
+        return attack, decay, sustain, release, release_shift
+
+    def _envelope(self, total: int, hold: int, sample: Sample) -> np.ndarray:
+        attack, decay, sustain, release, _ = self._adsr(sample)
+        sr = self.sr
+        env = np.ones(total, dtype=np.float64)
+        na = min(total, hold, max(1, int(attack * sr * 3)))
+        if na > 0:
+            env[:na] = 1.0 - np.exp(-np.arange(na) / (attack * sr))
+        if sustain < 0.999:
+            nd = min(max(0, hold - na), total - na, max(1, int(decay * sr * 3)))
+            if nd > 0:
+                env[na:na + nd] *= sustain + (1.0 - sustain) * np.exp(-np.arange(nd) / (decay * sr))
+            if na + nd < min(hold, total):
+                env[na + nd:min(hold, total)] *= sustain
+        if total > hold:
+            level = env[hold - 1] if hold > 0 else 1.0
+            env[hold:] = level * np.exp(-np.arange(total - hold) / (release * sr))
+        return env
+
+    def render(self, seq: Sequence, stop_tick: int | None = None,
+               vibrato_rate: float = 5.4, vibrato_depth: float = 0.3) -> np.ndarray:
+        """Render to a float32 ``(frames, 2)`` array.
+
+        Notes get the bank's ADSR (including a release tail past note-off),
+        pitch bend and CC1 vibrato; the two make the sequence far less static
+        than raw sample playback.
+        """
         # tick -> seconds map (handles tempo changes).
         tempos: dict[int, int] = {}
         for tick, status, hi, values in seq.events:
@@ -449,7 +491,7 @@ class Synth:
             return seconds + (tick - prev_tick) * rate
 
         end_tick = stop_tick if stop_tick is not None else seq.last_tick
-        duration = tick_seconds(end_tick) + 2.0
+        duration = tick_seconds(end_tick) + 3.0
         total = int(duration * self.sr) + 1
         left = np.zeros(total, dtype=np.float64)
         right = np.zeros(total, dtype=np.float64)
@@ -457,8 +499,11 @@ class Synth:
         channel_program = [0] * 16
         channel_volume = [100] * 16
         channel_pan = [64] * 16
-        pending: dict[tuple[int, int], list[tuple[int, int, int, int, int]]] = {}
-        voices: list[tuple[int, int, int, int, int, int, int, int]] = []
+        channel_bend = [0.0] * 16
+        channel_mod = [0] * 16
+        pending: dict[tuple[int, int], list[tuple[int, int, int, int, int, float, int]]] = {}
+        # (start_tick, end_tick, ch, note, velocity, program, volume, pan, bend, mod)
+        voices: list[tuple[int, int, int, int, int, int, int, int, float, int]] = []
 
         for tick, status, hi, values in seq.events:
             if status == 0xFF:
@@ -466,38 +511,50 @@ class Synth:
             ch = status & 0x0F
             if hi == 0xC0:
                 channel_program[ch] = values[0]
+            elif hi == 0xE0:
+                raw = values[0] | (values[1] << 7)
+                channel_bend[ch] = (raw - 8192) / 8192.0 * 2.0  # +/- 2 semitones
             elif hi == 0x90 and values[1] != 0:
                 pending.setdefault((ch, values[0]), []).append(
-                    (tick, values[1], channel_program[ch], channel_volume[ch], channel_pan[ch])
+                    (tick, values[1], channel_program[ch], channel_volume[ch],
+                     channel_pan[ch], channel_bend[ch], channel_mod[ch])
                 )
             elif hi == 0x80 or (hi == 0x90 and values[1] == 0):
                 queue = pending.get((ch, values[0]))
                 if queue:
-                    start_tick, velocity, program, volume, pan = queue.pop(0)
-                    voices.append((start_tick, tick, ch, values[0], velocity, program, volume, pan))
+                    start_tick, velocity, program, volume, pan, bend, mod = queue.pop(0)
+                    voices.append((start_tick, tick, ch, values[0], velocity, program,
+                                   volume, pan, bend, mod))
             elif hi == 0xB0:
-                if values[0] == 7:
+                cc = values[0]
+                if cc == 7:
                     channel_volume[ch] = values[1]
-                elif values[0] == 10:
+                elif cc == 10:
                     channel_pan[ch] = values[1]
+                elif cc == 1:
+                    channel_mod[ch] = values[1]
 
         for (ch, note), queue in pending.items():
-            for start_tick, velocity, program, volume, pan in queue:
-                voices.append((start_tick, end_tick, ch, note, velocity, program, volume, pan))
+            for start_tick, velocity, program, volume, pan, bend, mod in queue:
+                voices.append((start_tick, end_tick, ch, note, velocity, program,
+                               volume, pan, bend, mod))
 
         # Highest pitch each sample is played at drives its band-limit.
         max_pitch: dict[int, float] = {}
         resolved = []
         for voice in voices:
-            _st, _en, _ch, note, _vel, program, _vol, _pan = voice
+            note = voice[3]
+            program = voice[5]
+            bend = voice[8]
+            mod = voice[9]
             sample = self.bank.resolve(program, note)
+            resolved.append(sample)
             if sample is None:
-                resolved.append(None)
                 continue
-            pitch = 2.0 ** ((note - sample.base) / 12.0)
+            vib = (mod / 127.0) * vibrato_depth if mod else 0.0
+            pitch = 2.0 ** ((note - sample.base + abs(bend) + vib) / 12.0)
             if pitch > max_pitch.get(sample.vag, 1.0):
                 max_pitch[sample.vag] = pitch
-            resolved.append(sample)
 
         filtered: dict[int, tuple[np.ndarray, int | None, int | None]] = {}
         for index, pitch in max_pitch.items():
@@ -507,19 +564,32 @@ class Synth:
         for voice, sample in zip(voices, resolved):
             if sample is None:
                 continue
-            start_tick, end_tick, ch, note, velocity, program, volume, pan = voice
+            start_tick, end_tick, ch, note, velocity, program, volume, pan, bend, mod = voice
             pcm, loop_start, loop_end = filtered.get(sample.vag, (np.zeros(0), None, None))
             if len(pcm) < 2:
                 continue
             rate = self.bank.vags[sample.vag].rate
-            ratio = 2.0 ** ((note - sample.base) / 12.0) * (rate / self.sr)
             start = int(tick_seconds(start_tick) * self.sr)
             end = int(tick_seconds(end_tick) * self.sr)
-            length = end - start
-            if length <= 0:
+            hold = end - start
+            if hold <= 0:
                 continue
 
-            position = np.arange(length, dtype=np.float64) * ratio
+            _, _, _, release, _ = self._adsr(sample)
+            release_n = min(int(release * self.sr * 3), int(1.5 * self.sr))
+            length = hold + release_n
+
+            # Time-varying playback ratio from pitch bend and CC1 vibrato.
+            semitones = np.full(length, note - sample.base + bend, dtype=np.float64)
+            vib_depth = (mod / 127.0) * vibrato_depth if mod else 0.0
+            if vib_depth > 0.01:
+                t = np.arange(length, dtype=np.float64) / self.sr
+                semitones += vib_depth * np.sin(2.0 * np.pi * vibrato_rate * t)
+            inst_ratio = (2.0 ** (semitones / 12.0)) * (rate / self.sr)
+            position = np.empty(length, dtype=np.float64)
+            position[0] = 0.0
+            np.cumsum(inst_ratio[:-1], out=position[1:])
+
             looped = loop_start is not None and loop_end is not None and loop_end > loop_start
             if looped:
                 span = loop_end - loop_start
@@ -557,6 +627,9 @@ class Synth:
                 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * frac * frac * frac
             ).astype(np.float64)
 
+            env = self._envelope(length, hold, sample)
+            segment *= env
+
             gain = (
                 (sample.volume / 127.0)
                 * (self.bank.programs[program].volume / 127.0)
@@ -567,17 +640,13 @@ class Synth:
             gl = gain * (1.0 - pan_value) * 0.5
             gr = gain * (1.0 + pan_value) * 0.5
 
-            attack = min(length, int(0.004 * self.sr))
-            if attack:
-                segment[:attack] *= np.linspace(0.0, 1.0, attack)
-            release = min(length, int(0.07 * self.sr))
-            if release:
-                segment[-release:] *= np.linspace(1.0, 0.0, release)
             stop = start + length
             if stop > total:
                 segment = segment[: total - start]
                 length = len(segment)
                 stop = start + length
+            if length <= 0:
+                continue
             left[start:stop] += segment * gl
             right[start:stop] += segment * gr
 

@@ -107,12 +107,17 @@ changed without rebuilding.
 1. reads the BGM table from the ELF and extracts the three files;
 2. parses the bank and sequence, resolves every note through
    program -> split -> sample set -> sample -> VAG;
-3. resamples each VAG at `2^((note-base)/12) * (vag_rate / 44100)`, honours the
-   loop points, applies volume/pan/velocity and a short attack/release;
-4. mixes to 44.1 kHz stereo, normalises all tracks with one shared scale, and
+3. resamples each VAG with Catmull-Rom cubic interpolation (band-limited to the
+   highest pitch it is played at) at `2^((note-base)/12) * (vag_rate / 44100)`,
+   honours the loop points, and applies the sample's ADSR: attack/decay/sustain
+   from the registers plus a release tail past note-off;
+4. applies pitch bend (`E0`, +/-2 semitones) and CC1 vibrato (5.4 Hz, up to
+   +/-0.3 semitones), volume, pan and velocity;
+5. mixes to 44.1 kHz stereo, normalises all tracks with one shared scale, and
    encodes OGG with `ffmpeg`.
 
-The renderer does not reproduce the SPU2 ADSR/LFO exactly, so articulation is
-approximate; pitch, samples, arrangement, loops and pan are the game's. It also
-renders intro + one loop body and lets Ren'Py loop the whole file (the original
-would repeat only the loop body).
+The renderer does not reproduce MODHSYN's LFO table, filters, reverb/chorus or
+the exact ADSR step curve, so articulation is approximate; pitch, samples,
+arrangement, loops, bend and pan are the game's. It also renders intro + one
+loop body and lets Ren'Py loop the whole file (the original would repeat only
+the loop body).
