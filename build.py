@@ -33,6 +33,21 @@ from cg_extract import decode_entry  # noqa: E402
 PROGRAM_PREFIX = {0: "o0p"}
 
 
+def parse_programs(spec: str) -> list[int]:
+    """Parse ``"0-7"`` / ``"0,1,2"`` into a sorted programme list."""
+    out: list[int] = []
+    for part in spec.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            a, b = part.split("-", 1)
+            out.extend(range(int(a, 0), int(b, 0) + 1))
+        else:
+            out.append(int(part, 0))
+    return sorted(set(out))
+
+
 def run_script(*args: object) -> None:
     """Run a Python tool with the current interpreter."""
     cmd = [sys.executable, *map(str, args)]
@@ -88,7 +103,7 @@ def main() -> None:
     parser.add_argument("--iso", type=Path, required=True, help="path to the user's ISO")
     parser.add_argument("--game", type=Path, default=ROOT / "game", help="Ren'Py project directory")
     parser.add_argument("--work", type=Path, default=ROOT / "work", help="scratch/output directory")
-    parser.add_argument("--programs", default="0,1", help="programme numbers to build (default 0,1 = O0,O1)")
+    parser.add_argument("--programs", default="0-7", help="programme numbers to build (default 0-7 = O0..O7)")
     parser.add_argument("--skip-voices", action="store_true", help="skip voice extraction")
     parser.add_argument("--skip-bgm", action="store_true", help="skip BGM rendering")
     parser.add_argument("--reuse-assets", action="store_true", help="skip extraction if manifests already exist")
@@ -105,7 +120,7 @@ def main() -> None:
     scenes_dir = work / "scenes"
     elf_dir = work / "iso"
     elf = elf_dir / "SLPS_251.92"
-    programs = [p.strip() for p in args.programs.split(",") if p.strip()]
+    programs = parse_programs(args.programs)
     if not programs:
         raise SystemExit("--programs is empty")
 

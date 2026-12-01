@@ -89,6 +89,29 @@ def is_pointer(word: int) -> bool:
     return 0x00100000 <= word < 0x80000000
 
 
+def looks_like_code(data: bytes, pos: int, end: int, steps: int = 6) -> bool:
+    """Heuristic: does a plausible command stream start at ``pos``?
+
+    Used to resume after a block's inline data/string pool.  Requiring several
+    consecutive valid commands/records avoids mistaking string bytes for code.
+    """
+    q = pos
+    for _ in range(steps):
+        if q + 4 > end:
+            return False
+        word = read_word(data, q)
+        if is_opcode(word):
+            length = OPCODE_LENGTHS.get(word - OPCODE_BASE)
+            if length is None:
+                return False
+            q += 4 * length
+        elif is_pointer(word):
+            q += 4 * TEXT_RECORD_WORDS
+        else:
+            return False
+    return True
+
+
 def read_cstring(data: bytes, offset: int) -> str | None:
     """Read a NUL-terminated printable string at file offset, if plausible."""
     if offset < 0 or offset >= len(data):
@@ -258,13 +281,10 @@ def decode_overlay(
         # definition (labels are valid entry points and gotos scan past pools).
         resume = None
         p = pos + 4
-        while p + 12 <= end:
-            if read_word(data, p) == 0xF0000008:
-                label_id = read_word(data, p + 4)
-                following = read_word(data, p + 8)
-                if label_id < 0x10000 and (is_opcode(following) or is_pointer(following)):
-                    resume = p
-                    break
+        while p + 4 <= end:
+            if is_opcode(read_word(data, p)) and looks_like_code(data, p, end):
+                resume = p
+                break
             p += 4
         if resume is None:
             break
@@ -303,7 +323,7 @@ def main() -> None:
             parser.error("--program/--block require --elf")
         from elf import ELF32
 
-        table = struct.unpack("<72I", ELF32(args.elf).read_vaddr(MEMORIES_SADR, 72 * 4))
+        table = struct.unpack("<144I", ELF32(args.elf).read_vaddr(MEMORIES_SADR, 144 * 4))
         blocks = table[args.program * PROGRAM_BLOCKS : (args.program + 1) * PROGRAM_BLOCKS]
         start = blocks[args.block] - OVERLAY_BASE
         end = (

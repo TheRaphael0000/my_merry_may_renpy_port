@@ -27,6 +27,38 @@ import render_renpy as rr
 
 MEMORIES_SADR = 0x2D44D0
 PROGRAM_BLOCKS = 18
+PROGRAM_COUNT = 8
+
+
+def program_prefix(program: int) -> str:
+    """Scene-label prefix for a programme (matches build.py's convention)."""
+    return "o0p" if program == 0 else "p"
+
+
+def scene_label(program: int, block: int) -> str:
+    return f"{program_prefix(program)}{program}b{block:02d}"
+
+
+def load_all_blocks(elf: ELF32) -> list[list[int]]:
+    """``memories_sadr`` is 8 programmes x 18 block addresses."""
+    table = struct.unpack("<144I", elf.read_vaddr(MEMORIES_SADR, 144 * 4))
+    return [list(table[p * PROGRAM_BLOCKS:(p + 1) * PROGRAM_BLOCKS]) for p in range(PROGRAM_COUNT)]
+
+
+def resolve_script(all_blocks: list[list[int]], program: int, address: int) -> tuple[int, int] | None:
+    """Map a ``SetScript`` target address to ``(programme, block)``."""
+    if not 0 <= program < len(all_blocks):
+        return None
+    blocks = all_blocks[program]
+    if address in blocks:
+        return program, blocks.index(address)
+    for i, start in enumerate(blocks):
+        if not start:
+            continue
+        end = blocks[i + 1] if i + 1 < PROGRAM_BLOCKS and blocks[i + 1] else start + 0x10000
+        if start <= address < end:
+            return program, i
+    return None
 
 
 def parse_blocks(spec: str) -> list[int]:
@@ -44,8 +76,7 @@ def parse_blocks(spec: str) -> list[int]:
 
 
 def load_blocks(elf: ELF32, program: int) -> list[int]:
-    table = struct.unpack("<72I", elf.read_vaddr(MEMORIES_SADR, 72 * 4))
-    return list(table[program * PROGRAM_BLOCKS : (program + 1) * PROGRAM_BLOCKS])
+    return load_all_blocks(elf)[program]
 
 
 def main() -> None:
@@ -65,7 +96,8 @@ def main() -> None:
     args = parser.parse_args()
 
     elf = ELF32(args.elf)
-    blocks = load_blocks(elf, args.program)
+    all_blocks = load_all_blocks(elf)
+    blocks = all_blocks[args.program]
     data = args.overlay.read_bytes()
     manifest = None
     if args.cg_manifest and args.cg_manifest.exists():
@@ -89,7 +121,9 @@ def main() -> None:
     written: list[str] = []
     for b in parse_blocks(args.blocks):
         va = blocks[b]
-        nxt = blocks[b + 1] if b + 1 < PROGRAM_BLOCKS else va + 0x10000
+        if not va:
+            continue
+        nxt = (blocks[b + 1] if b + 1 < PROGRAM_BLOCKS and blocks[b + 1] else va + 0x10000)
         scene_name = f"{args.scene_prefix}{args.program}b{b:02d}"
         ir = ds.decode_overlay(
             data=data,
@@ -101,13 +135,14 @@ def main() -> None:
         (scenes_dir / f"{scene_name}.json").write_text(
             json.dumps(ir, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
         )
-        # Resolve SetScript targets inside this program to the matching scene label.
+        # Resolve SetScript targets through the full 8-programme block map, so
+        # jumps between overlays (e.g. O0 -> O1) reach the right scene label.
         for node in ir["nodes"]:
             if node["kind"] == "command" and node["op"] == 0x06:
-                target = node["operands"][1]
-                if target in blocks:
-                    b2 = blocks.index(target)
-                    node["target_label"] = f"{args.scene_prefix}{args.program}b{b2:02d}"
+                program, address = node["operands"][0], node["operands"][1]
+                target = resolve_script(all_blocks, program, address)
+                if target:
+                    node["target_label"] = scene_label(*target)
         out = script_dir / f"sc_{scene_name}.rpy"
         if not args.decode_only:
             out.write_text(
