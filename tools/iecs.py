@@ -111,6 +111,8 @@ class Program:
     volume: int
     pan: int
     splits: list[Split] = field(default_factory=list)
+    # True when the program's splits use one-shot (percussive) samples.
+    percussive: bool = False
 
 
 @dataclass
@@ -190,6 +192,17 @@ def parse_hd(data: bytes) -> Bank:
             if len(sp) >= 3:
                 prog.splits.append(Split(sset=struct.unpack_from("<H", sp, 0)[0], key_low=sp[2]))
         programs.append(prog)
+
+    # A program whose splits resolve to one-shot samples is percussion; it is
+    # transient, so a flat sample gain leaves it buried under sustained parts.
+    for prog in programs:
+        for split in prog.splits:
+            if split.sset >= len(sample_sets) or not sample_sets[split.sset]:
+                continue
+            idx = sample_sets[split.sset][0]
+            if idx < len(samples) and samples[idx].vag < len(vags) and not vags[samples[idx].vag].loop:
+                prog.percussive = True
+                break
 
     return Bank(vags=vags, samples=samples, sample_sets=sample_sets, programs=programs)
 
@@ -389,10 +402,12 @@ class Synth:
     mix turns to noise.
     """
 
-    def __init__(self, bank: Bank, body: bytes, sample_rate: int = 44100) -> None:
+    def __init__(self, bank: Bank, body: bytes, sample_rate: int = 44100,
+                 percussion_gain: float = 2.2) -> None:
         self.bank = bank
         self.body = body
         self.sr = sample_rate
+        self.percussion_gain = percussion_gain
         self._cache: dict[int, tuple[np.ndarray, int | None, int | None]] = {}
 
     def vag(self, index: int) -> tuple[np.ndarray, int | None, int | None]:
@@ -630,12 +645,18 @@ class Synth:
             env = self._envelope(length, hold, sample)
             segment *= env
 
+            # MIDI channel volume and velocity follow the standard square-law
+            # curve; applying them linearly squashes the dynamics and buries
+            # the drums under the sustained parts.
+            program_info = self.bank.programs[program]
             gain = (
                 (sample.volume / 127.0)
-                * (self.bank.programs[program].volume / 127.0)
-                * (min(velocity, 127) / 127.0)
-                * (volume / 127.0)
+                * (program_info.volume / 127.0)
+                * (min(velocity, 127) / 127.0) ** 2
+                * (volume / 127.0) ** 2
             )
+            if program_info.percussive:
+                gain *= self.percussion_gain
             pan_value = max(-1.0, min(1.0, ((sample.pan - 64) + (pan - 64)) / 64.0))
             gl = gain * (1.0 - pan_value) * 0.5
             gr = gain * (1.0 + pan_value) * 0.5
