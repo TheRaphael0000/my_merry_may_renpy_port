@@ -166,9 +166,10 @@ All eight programmes (O0..O7) decode and render end to end.
   edge to match the original (`xsize 600`, bottom at y=389), so a strip of the
   scene shows below it.
 - **Pause menu (2026-12-01):** shown over the live scene (no backdrop), centred,
-  in the same generated message-window frame as the dialogue box. Buttons: Save,
-  Load, Quick Save, Quick Load, Options, Controls, Quit Game, Back; `controls`
-  is a basic Ren'Py bindings screen. Exact original window size still to match.
+  in the same generated message-window frame as the dialogue box, sized like the
+  original (220 px wide, bottom y=290) with a tight 16 px button list. Buttons:
+  Save, Load, Quick Save, Quick Load, Options, Controls, Quit Game, Back;
+  `controls` is a basic Ren'Py bindings screen.
 - **Choice menus (2026-12-01):** `screen choice` uses the same frame, sits
   centred just above the dialogue box (bottom at y=245, min width 380, max 460),
   keeps the previous line visible, centres each answer at size 18, and shows the

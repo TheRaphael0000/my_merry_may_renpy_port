@@ -28,6 +28,13 @@ style menu_button_text is button_text:
     selected_color "#ffdd88"
     outlines [(2, "#000000", 0, 0)]
 
+# The original pause menu uses a smaller, tighter list than the regular menus.
+style pause_button is menu_button:
+    padding (6, 2)
+
+style pause_button_text is menu_button_text:
+    size 16
+
 
 default persistent.textbox_alpha = 0.75
 default persistent.textbox_color = "blue"
@@ -294,23 +301,25 @@ screen custom_load():
 screen custom_pause():
     tag menu
     # The original pause menu sits on the live scene (no dimmed backdrop) and
-    # uses the same rounded message-window frame as the dialogue box.
+    # uses the same rounded message-window frame as the dialogue box, with a
+    # small, tight button list just above where the textbox sits.
     frame:
         background textbox_background()
         xalign 0.5
-        yalign 0.5
-        xsize 250
-        padding (24, 20)
+        yanchor 1.0
+        ypos 290
+        xsize 220
+        padding (22, 14)
         vbox:
-            spacing 10
-            textbutton "Save" action ShowMenu("custom_save") style "menu_button"
-            textbutton "Load" action ShowMenu("custom_load") style "menu_button"
-            textbutton "Quick Save" action QuickSave() style "menu_button"
-            textbutton "Quick Load" action QuickLoad() style "menu_button"
-            textbutton "Options" action ShowMenu("preferences") style "menu_button"
-            textbutton "Controls" action ShowMenu("controls") style "menu_button"
-            textbutton "Quit Game" action Quit(confirm=True) style "menu_button"
-            textbutton "Back" action Return() style "menu_button"
+            spacing 3
+            textbutton "Save" action ShowMenu("custom_save") style "pause_button"
+            textbutton "Load" action ShowMenu("custom_load") style "pause_button"
+            textbutton "Quick Save" action QuickSave() style "pause_button"
+            textbutton "Quick Load" action QuickLoad() style "pause_button"
+            textbutton "Options" action ShowMenu("preferences") style "pause_button"
+            textbutton "Controls" action ShowMenu("controls") style "pause_button"
+            textbutton "Quit Game" action Quit(confirm=True) style "pause_button"
+            textbutton "Back" action Return() style "pause_button"
 
 
 screen controls():

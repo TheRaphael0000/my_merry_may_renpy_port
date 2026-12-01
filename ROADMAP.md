@@ -82,7 +82,8 @@ pause-menu shell described in M5.
       Quick Load, Options, Controls, Quit Game, Back**.
 - [x] Add the Controls entry (keyboard/gamepad bindings), either a simple
       Ren'Py screen or the original's control reference art.
-- [ ] Match the original pause-menu window size exactly (position is centred).
+- [x] Match the original pause-menu window size and button scale (220 px wide,
+      bottom y=290, 16 px buttons).
 
 #### Menu sound design
 
