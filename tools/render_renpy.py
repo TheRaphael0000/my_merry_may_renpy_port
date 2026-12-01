@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from collections import Counter, defaultdict
 from pathlib import Path
 
 PS2_MARKERS_RE = re.compile(r"\\(?:FS|FE|LC|RC|O|o|k|p|d|n|t\d+|\d{2})")
@@ -183,8 +184,6 @@ def speaker_maps(scenes: list[dict]) -> tuple[dict[int, int], dict[str, int]]:
     ``(sprite_id -> character_id, speaker_name -> character_id)``, keeping only
     clear majorities.
     """
-    from collections import Counter, defaultdict
-
     votes: dict[int, Counter] = defaultdict(Counter)
     names: dict[str, Counter] = defaultdict(Counter)
     for scene in scenes:
@@ -325,6 +324,25 @@ def render(
             char_z[front_char] = 1
         emit_chars()
 
+    # Which speaker each display slot currently represents, learned from the
+    # sprites it has shown (some sprites are shared between characters, so the
+    # whole slot is more reliable than a single image).  A short window lets a
+    # slot change character later in the scene.
+    slot_votes: dict[int, list[int]] = defaultdict(list)
+
+    def note_sprite(cid: int, sprite: int) -> None:
+        identity = sprite_identity.get(sprite)
+        if identity is not None:
+            slot_votes[cid].append(identity)
+            del slot_votes[cid][:-8]
+
+    def slot_identity(cid: int) -> int | None:
+        votes = slot_votes.get(cid)
+        if not votes:
+            return None
+        identity, count = Counter(votes).most_common(1)[0]
+        return identity if count >= len(votes) * 0.6 else None
+
     def flush_nvl_page() -> None:
         """Emit the collected NVL page as one clear + one full-screen block.
 
@@ -370,6 +388,11 @@ def render(
                         cid for cid, sprite in char_state.items()
                         if sprite_identity.get(sprite) == identity
                     ]
+                    if len(matches) != 1:
+                        matches = [
+                            cid for cid in char_state
+                            if slot_identity(cid) == identity
+                        ]
                     if len(matches) == 1:
                         speaker = matches[0]
             if speaker is not None:
@@ -546,6 +569,7 @@ def render(
             if sprite is not None and str(sprite) in char_available:
                 last_char_id = char_id
                 char_state[char_id] = sprite
+                note_sprite(char_id, sprite)
                 emit_chars()
             else:
                 lines.append(f"    # character sprite {sprite} not extracted")
