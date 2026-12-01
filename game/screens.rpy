@@ -492,14 +492,15 @@ screen custom_file_slots(title, me):
 # the page; the renderer emits one `nvl_narrator` per page after `nvl clear`.
 screen nvl(dialogue, items=None):
     window:
-        background "#000000cc"
+        # The original flashes the scene behind a dark but still visible layer.
+        background "#00000099"
         xfill True
         yfill True
         vbox:
-            xpos 24
-            ypos 16
-            xsize 592
-            spacing 4
+            xpos 30
+            ypos 44
+            xsize 580
+            spacing 10
             for d in dialogue:
                 window:
                     id d.window_id
@@ -507,10 +508,20 @@ screen nvl(dialogue, items=None):
                         text d.who:
                             id d.who_id
                             style "menu_label"
+                            size 22
                     text d.what:
                         id d.what_id
                         style "menu_button_text"
-                        size 20
+                        size 24
+                        line_spacing 6
+                        kerning 1
+                        color "#f2f2f2"
+                        outlines [(2, "#00000099", 0, 2)]
+        # Advance marker (the original shows a small icon bottom-right).
+        add "assets/images/menu/choice_gem_blue.png":
+            xysize (18, 13)
+            xalign 0.97
+            yalign 0.94
         if items:
             vbox:
                 xalign 0.5

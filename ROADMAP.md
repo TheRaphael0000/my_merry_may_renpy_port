@@ -155,15 +155,15 @@ Known regressions and visible issues first, then the remaining shell work:
 
 #### NVL narration
 
-- [ ] Match the original NVL backdrop: keep a semi-transparent dark layer over
-      the scene (as in `NLV_example.png`), and tune its colour/alpha rather than
-      removing it.
-- [ ] Match the original NVL typography: font size, letter spacing, line and
-      paragraph spacing, and the left/top margins.
-- [ ] Add the small advance/page indicator at the bottom-right and the page
-      indicator at the bottom-left.
-- [ ] Keep NVL pages paginated (a screen of text, wait, next page) and apply the
-      selected font from the font setting once available.
+- [x] Match the original NVL backdrop: a semi-transparent dark layer over the
+      scene (`#00000099`), with the scene still visible.
+- [x] Match the original NVL typography: size 24, line spacing 6, kerning 1,
+      left/top margins and a soft shadow.
+- [x] Add the small advance marker at the bottom-right.
+- [ ] Add the page indicator at the bottom-left (needs a reliable NVL page
+      counter).
+- [x] Keep NVL pages paginated (a screen of text, wait, next page); the font
+      selection setting will apply once implemented.
 
 #### Choice selection
 
