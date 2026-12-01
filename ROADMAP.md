@@ -85,14 +85,6 @@ pause-menu shell described in M5.
 - [x] Match the original pause-menu window size and button scale (220 px wide,
       bottom y=290, 16 px buttons).
 
-#### Menu sound design
-
-- [ ] Reuse the original game's sounds for menu navigation: play the cursor
-      move sound when the selection moves with the arrow keys, and the
-      confirm/select sound when an option is chosen. Locate the SE ids in the
-      original menu code / `SeSta` calls, extract them and wire them to the
-      port's menus.
-
 #### Title screen
 
 - [ ] Add a "Press Start" title screen using `cg_339_00`.
@@ -107,6 +99,13 @@ pause-menu shell described in M5.
       as overlays, using `cg_331_00`..`cg_338_00`. Reverse-engineer the exact
       order, timing, layering and transitions from the original code and
       reproduce the sequence.
+
+### M6 - Sound design
+
+- [ ] Reuse the original game's menu sounds: play the cursor-move sound when
+      the selection moves with the arrow keys, and the confirm/select sound
+      when an option is chosen. Locate the SE ids in the original menu code /
+      `SeSta` calls, extract them and wire them to the port's menus.
 
 ## Technical notes
 
