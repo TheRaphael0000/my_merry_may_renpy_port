@@ -117,7 +117,10 @@ Known regressions and visible issues first, then the remaining shell work:
       `A000\A007`) and the ©KID line at the bottom centre.
 - [x] Add the blinking "PRESS START BUTTON" text; Start plays `se_00` and
       reveals the menu.
-- [ ] Esc/right-click on the main menu returns to the Press Start title stage.
+- [x] Esc/right-click on the main menu returns to the Press Start title stage.
+- [x] Right-click/Esc acts as Back in most menus (pause, settings, controls,
+      gallery, music, save/load, chapter select, CG viewer and confirmations);
+      in-game it opens the pause menu.
 - [ ] Match the original title font/positions exactly.
 - [ ] After a delay, transition into the animated title: multiple CGs layered
       as overlays, using `cg_331_00`..`cg_338_00`. Reverse-engineer the exact

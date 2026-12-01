@@ -143,6 +143,7 @@ screen main_menu():
             activate_sound "assets/se/title_start.ogg"
             action SetScreenVariable("started", True)
     else:
+        key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), SetScreenVariable("started", False)]
         frame:
             background "#00000099"
             xalign 0.5
@@ -161,6 +162,7 @@ screen main_menu():
 
 screen chapter_select():
     tag menu
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
     add "menu_bg"
     frame:
         background "#000000cc"
@@ -185,6 +187,7 @@ screen chapter_select():
 
 screen gallery():
     tag menu
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
     add "menu_bg"
     frame:
         background "#000000cc"
@@ -217,6 +220,7 @@ screen gallery():
 
 screen cg_view(cg_id):
     modal True
+    key "game_menu" action Hide("cg_view")
     zorder 200
     add Solid("#000000")
     add ("cg_%03d_00" % cg_id) align (0.5, 0.5)
@@ -225,6 +229,7 @@ screen cg_view(cg_id):
 
 screen music_room():
     tag menu
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
     add "menu_bg"
     frame:
         background "#000000cc"
@@ -255,6 +260,7 @@ screen music_room():
 
 screen preferences():
     tag menu
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
     add "menu_bg"
     frame:
         background "#000000cc"
@@ -347,6 +353,7 @@ screen custom_load():
 screen custom_pause():
     tag menu
     on "show" action Play("sound", "assets/se/pause_open.ogg")
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
     # The original pause menu sits on the live scene (no dimmed backdrop) and
     # uses the same rounded message-window frame as the dialogue box, with a
     # small, tight button list just above where the textbox sits.
@@ -409,6 +416,7 @@ screen quit_confirm():
 
 screen controls():
     tag menu
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
     frame:
         background textbox_background()
         xalign 0.5
@@ -471,6 +479,7 @@ screen choice(items):
 
 screen custom_file_slots(title):
     tag menu
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
     add "menu_bg"
     frame:
         background "#000000cc"
@@ -535,6 +544,7 @@ screen nvl(dialogue, items=None):
 # Quit / overwrite / other confirmations (config.confirm_screen uses this).
 screen confirm(message, yes_action, no_action):
     modal True
+    key "game_menu" action no_action
     zorder 200
     add "menu_bg"
     frame:
