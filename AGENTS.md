@@ -159,8 +159,15 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
     title screen and a save/load grid using `A000\A013` as the backdrop and
     Ren'Py's `FileAction` / `FileScreenshot`; `_game_menu_screen` opens it on
     right-click.
-11. **Remaining**: character scaling/`ChrDspw` variants, lip-sync timing from
-    `LOC_RSYNC_R00` (currently a fixed ~12 Hz flap), and the IECS BGM synthesiser.
+11. **Remaining**: `ChrDspw`/`ChrSclAuto` visual variants (the renderer currently
+    keeps one 0.75 scale per scene and only shrinks a group when it cannot fit),
+    lip-sync timing from `LOC_RSYNC_R00` (currently a fixed ~12 Hz flap), and the
+    IECS BGM synthesiser.  Character placement uses each sprite's alpha bounding
+    box: the visible artwork is centred on the scripted x, characters that would
+    overlap are spread apart (keeping the mean position), and the group is only
+    shrunk if it still cannot fit on the 640 px screen.  Initial positions come
+    from `ChrPos0`/`ChrPos0Auto`; characters shown without one default to 320
+    until the block positions them.
 
 ## Legal boundary
 - The ISO is a **ROM-hack of KID's copyrighted game**: KID/rightsholders own the

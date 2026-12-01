@@ -68,6 +68,7 @@ def main() -> None:
         offset = find_offset(body, mouth)
         count = max(1, mouth.width // MOUTH_FRAME)
         files = []
+        boxes = []
         for f in range(count):
             frame = mouth.crop((f * MOUTH_FRAME, 0, (f + 1) * MOUTH_FRAME, mouth.height))
             comp = body.copy()
@@ -76,11 +77,22 @@ def main() -> None:
             comp.save(args.out / name)
             files.append(name)
             frames_written += 1
+            box = comp.getchannel("A").getbbox()
+            if box:
+                boxes.append(box)
         result[idx] = {
             "frames": files,
             "width": body.width,
             "height": body.height,
             "offset": list(offset),
+            "bbox": [
+                min(b[0] for b in boxes),
+                min(b[1] for b in boxes),
+                max(b[2] for b in boxes),
+                max(b[3] for b in boxes),
+            ]
+            if boxes
+            else [0, 0, body.width, body.height],
         }
 
     (args.out / "manifest.json").write_text(

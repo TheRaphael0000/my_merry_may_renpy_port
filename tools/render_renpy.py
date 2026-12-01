@@ -23,15 +23,15 @@ from pathlib import Path
 
 PS2_MARKERS_RE = re.compile(r"\\(?:FS|FE|LC|RC|O|o|k|p|d|n|t\d+|\d{2})")
 
-# The engine draws the 512x512 character frame as an object anchored at the
-# bottom-centre of the 640x480 screen: setObjXY(x, 480).  The display scale is
-# tuned so the bust occupies the lower ~70% of the screen, as in the ISO.
+# Screen geometry.  The engine draws each 512x512 character frame as a sprite
+# anchored at the bottom-centre of the 640x480 screen (setObjXY(x, 480)).  The
+# frame is drawn at CHAR_SCALE; characters whose scripted positions are too
+# close for their artwork are spread apart instead of overlapping.
+SCREEN_W = 640
+SCREEN_H = 480
 CHAR_FRAME = 512
 CHAR_SCALE = 0.75
-SCREEN_H = 480
-CHAR_SIZE = int(CHAR_FRAME * CHAR_SCALE)      # 384 on screen
-CHAR_Y = SCREEN_H - CHAR_SIZE                 # 96
-CHAR_X = CHAR_SIZE // 2                       # 192
+CHAR_GAP = 6
 
 
 def strip_ps2_markers(text: str) -> str:
@@ -53,6 +53,121 @@ def tidy(text: str) -> str:
 
 def renpy_escape(text: str) -> str:
     return text.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def ensure_bboxes(manifest: dict[str, dict], base: Path) -> None:
+    """Record each sprite's opaque bounding box, used by the layout pass.
+
+    ``tools/sprite_compose.py`` writes the field for fresh builds; manifests
+    from an earlier extraction predate it, so derive it from the PNGs when
+    they are still around.
+    """
+    try:
+        from PIL import Image
+    except ImportError:  # Pillow is optional for rendering
+        return
+    for info in manifest.values():
+        if info.get("bbox"):
+            continue
+        boxes = []
+        for frame in info.get("frames", []):
+            path = base / frame
+            if not path.exists():
+                continue
+            with Image.open(path) as image:
+                box = image.convert("RGBA").getchannel("A").getbbox()
+            if box:
+                boxes.append(box)
+        if boxes:
+            info["bbox"] = [
+                min(b[0] for b in boxes),
+                min(b[1] for b in boxes),
+                max(b[2] for b in boxes),
+                max(b[3] for b in boxes),
+            ]
+
+
+def layout_characters(
+    char_state: dict[int, int],
+    char_pos: dict[int, int],
+    char_manifest: dict[str, dict] | None,
+    char_widths: dict[int, float] | None = None,
+) -> dict[int, tuple[float, float]]:
+    """Place the visible characters side by side without overlapping.
+
+    ``char_pos`` is the script's centre x for each character.  If two
+    characters are too close for their artwork the group is spread apart,
+    keeping its mean position, and the whole group is shrunk just enough to
+    stay on screen if it still does not fit.  ``char_widths`` optionally fixes
+    each character's width for the whole scene (the widest sprite it uses) so
+    that changing expression does not resize the group.  Returns ``{char_id:
+    (frame_left, zoom)}``; ``frame_left`` is the x of the scaled 512 px frame's
+    left edge.
+    """
+    if not char_state:
+        return {}
+
+    widths = {}
+    boxes = {}
+    for cid, sprite in char_state.items():
+        info = (char_manifest or {}).get(str(sprite)) or {}
+        box = info.get("bbox")
+        boxes[cid] = box or [0, 0, CHAR_FRAME, CHAR_FRAME]
+        widths[cid] = (char_widths or {}).get(cid) or float(boxes[cid][2] - boxes[cid][0])
+
+    order = sorted(char_state, key=lambda c: (char_pos.get(c, 320), c))
+    desired = [float(char_pos.get(c, 320)) for c in order]
+
+    def solve(zoom: float) -> list[float] | None:
+        half = [widths[c] * zoom / 2 for c in order]
+        centres = list(desired)
+        for _ in range(200):
+            moved = False
+            for i in range(len(order) - 1):
+                need = half[i] + half[i + 1] + CHAR_GAP
+                gap = centres[i + 1] - centres[i]
+                if gap < need - 0.01:
+                    push = (need - gap) / 2
+                    centres[i] -= push
+                    centres[i + 1] += push
+                    moved = True
+            for i, centre in enumerate(centres):
+                lo, hi = half[i], SCREEN_W - half[i]
+                if centre < lo:
+                    centres[i] = lo
+                    moved = True
+                elif centre > hi:
+                    centres[i] = hi
+                    moved = True
+            if not moved:
+                break
+        spaced = all(
+            centres[i + 1] - centres[i] >= half[i] + half[i + 1] + CHAR_GAP - 0.5
+            for i in range(len(order) - 1)
+        )
+        inside = all(
+            centres[i] - half[i] >= -0.5 and centres[i] + half[i] <= SCREEN_W + 0.5
+            for i in range(len(order))
+        )
+        return centres if spaced and inside else None
+
+    zoom = CHAR_SCALE
+    centres = solve(zoom)
+    if centres is None:
+        # Shrink exactly as far as needed for the group to fit.
+        zoom = min(
+            zoom,
+            (SCREEN_W - CHAR_GAP * (len(order) - 1)) / sum(widths.values()) * 0.999,
+        )
+        centres = solve(zoom)
+    if centres is None:  # extremely defensive fallback
+        centres = [SCREEN_W / 2] * len(order)
+
+    layout = {}
+    for cid, centre in zip(order, centres):
+        content_cx = (boxes[cid][0] + boxes[cid][2]) / 2
+        layout[cid] = (centre - content_cx * zoom, zoom)
+    return layout
 
 
 def speaker_name(raw: str) -> str | None:
@@ -99,12 +214,42 @@ def render(
     nodes = scene.get("nodes", [])
     char_pos: dict[int, int] = {}
     char_state: dict[int, int] = {}
+    char_layout: dict[int, tuple[int, int, int]] = {}
     last_char_id = -1
     pending_voice: int | None = None
     current_bgm: int | None = None
     nvl_mode = False
     nvl_page: list[str] = []
     nvl_page_active = False
+
+    # Widest sprite each character uses in this scene, so the group does not
+    # visibly resize when an expression changes.
+    scene_widths: dict[int, float] = {}
+    for node in nodes:
+        if node.get("kind") != "command" or node.get("op") != 0x04:
+            continue
+        info = (char_manifest or {}).get(str(node.get("sprite"))) or {}
+        box = info.get("bbox")
+        if box:
+            cid = node.get("char_id", -1)
+            scene_widths[cid] = max(scene_widths.get(cid, 0.0), float(box[2] - box[0]))
+
+    def emit_chars() -> None:
+        """Show/move the visible characters, never letting them overlap."""
+        layout = layout_characters(char_state, char_pos, char_manifest, scene_widths)
+        for cid in sorted(char_state):
+            if cid not in layout:
+                continue
+            sprite = char_state[cid]
+            left, zoom = layout[cid]
+            key = (sprite, round(left), round(zoom * 1000))
+            if char_layout.get(cid) == key:
+                continue
+            lines.append(f'    show expression "char_{sprite:04d}_0" as char{cid}:')
+            lines.append(f"        xpos {round(left)}")
+            lines.append(f"        ypos {round(SCREEN_H - CHAR_FRAME * zoom)}")
+            lines.append(f"        zoom {zoom:.4f}")
+            char_layout[cid] = key
 
     def flush_nvl_page() -> None:
         """Emit the collected NVL page as one clear + one full-screen block.
@@ -143,11 +288,13 @@ def render(
                 lines.append(f'    voice "assets/voice/v{pending_voice:05d}.ogg"')
                 if last_char_id in char_state:
                     sprite = char_state[last_char_id]
-                    x = char_pos.get(last_char_id, 320) - CHAR_X
+                    layout = layout_characters(char_state, char_pos, char_manifest, scene_widths)
+                    left, zoom = layout[last_char_id]
                     lines.append(f"    show expression mouth_flap({sprite}) as char{last_char_id}:")
-                    lines.append(f"        xpos {x}")
-                    lines.append(f"        ypos {CHAR_Y}")
-                    lines.append(f"        zoom {CHAR_SCALE}")
+                    lines.append(f"        xpos {round(left)}")
+                    lines.append(f"        ypos {round(SCREEN_H - CHAR_FRAME * zoom)}")
+                    lines.append(f"        zoom {zoom:.4f}")
+                    char_layout[last_char_id] = (sprite, round(left), round(zoom * 1000))
                 pending_voice = None
             text = tidy(strip_ps2_markers(node.get("text") or ""))
             if text:
@@ -295,6 +442,8 @@ def render(
 
         if op in (0x38, 0x3F):  # character position
             char_pos[node["char_id"]] = node["x_center"]
+            if node["char_id"] in char_state:
+                emit_chars()
             i += 1
             continue
 
@@ -303,13 +452,8 @@ def render(
             char_id = node.get("char_id", -1)
             if sprite is not None and str(sprite) in char_available:
                 last_char_id = char_id
-                if char_state.get(char_id) != sprite:
-                    x = char_pos.get(char_id, 320) - CHAR_X
-                    lines.append(f'    show expression "char_{sprite:04d}_0" as char{char_id}:')
-                    lines.append(f"        xpos {x}")
-                    lines.append(f"        ypos {CHAR_Y}")
-                    lines.append(f"        zoom {CHAR_SCALE}")
-                    char_state[char_id] = sprite
+                char_state[char_id] = sprite
+                emit_chars()
             else:
                 lines.append(f"    # character sprite {sprite} not extracted")
             i += 1
@@ -319,6 +463,8 @@ def render(
             char_id = node.get("char_id", -1)
             if char_state.pop(char_id, None) is not None:
                 lines.append(f"    hide char{char_id}")
+                char_layout.pop(char_id, None)
+                emit_chars()
             i += 1
             continue
 
@@ -340,6 +486,7 @@ def render(
             for cid in sorted(char_state):
                 lines.append(f"    hide char{cid}")
             char_state.clear()
+            char_layout.clear()
             last_char_id = -1
             lines.append(f"    $ mark_cg_seen({bg_id})")
         elif op == 0x13:  # BgmPlay
@@ -443,6 +590,7 @@ def main() -> None:
     char_manifest = None
     if args.char_manifest and args.char_manifest.exists():
         char_manifest = json.loads(args.char_manifest.read_text(encoding="utf-8"))
+        ensure_bboxes(char_manifest, args.char_manifest.parent)
     voice_manifest = None
     if args.voice_manifest and args.voice_manifest.exists():
         voice_manifest = json.loads(args.voice_manifest.read_text(encoding="utf-8"))
