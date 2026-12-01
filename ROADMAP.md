@@ -102,9 +102,11 @@ Known regressions and visible issues first, then the remaining shell work:
       bottom y=290, 16 px buttons).
 - [x] Quit Game opens the original-style small confirmation and returns to the
       main menu on Yes.
-- [ ] Quick Load should open the same Yes/No confirmation popup as Quit Game.
-- [ ] The Quit Game popup is too big and does not use the right highlight
-      sprite; match the reference size/art.
+- [x] Quick Load opens the same Yes/No confirmation popup as Quit Game.
+- [x] Shrink the Quit Game popup to the reference size (220 px wide, smaller
+      text/glow).
+- [ ] Confirm the popup highlight sprite matches the original (still using the
+      A001 glow bar).
 
 #### Title screen
 
@@ -167,8 +169,8 @@ Known regressions and visible issues first, then the remaining shell work:
 
 - [x] Initial reference sizing pass: 387 px minimum width, tighter padding
       and spacing for two answers.
-- [ ] Still too big: reduce the choice window further toward the reference
-      proportions and verify against the screenshot.
+- [x] Reduce further: 360 px minimum, 16 px text, 18 px markers, tighter
+      padding (verify against the screenshot).
 - [ ] Gray out choices that were already picked in an earlier playthrough
       (track chosen options persistently; the original shows them grey).
 - [x] Use a selection icon from the correct `A000\A001` element (the top
@@ -176,8 +178,8 @@ Known regressions and visible issues first, then the remaining shell work:
 
 #### Settings menu
 
-- [ ] Lay the settings out in two columns: labels on the left, sliders/values
-      aligned in a right-hand column (currently label+bar rows drift).
+- [x] Lay the settings out in two columns: labels on the left, sliders/values
+      aligned in a right-hand column (grid layout).
 - [ ] Add a font selection setting: persist the chosen font and apply it to
       dialogue, menus and the title screen (include the original game font as an
       option once it is extracted/implemented).

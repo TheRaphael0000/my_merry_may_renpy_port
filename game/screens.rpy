@@ -44,6 +44,12 @@ style pause_button is menu_button:
 style pause_button_text is menu_button_text:
     size 16
 
+style choice_button is menu_button:
+    padding (5, 1)
+
+style choice_button_text is menu_button_text:
+    size 16
+
 
 default persistent.textbox_alpha = 0.75
 default persistent.textbox_color = "blue"
@@ -266,39 +272,30 @@ screen preferences():
         background "#000000cc"
         xalign 0.5
         yalign 0.5
-        xsize 600
-        ysize 460
-        padding (16, 12)
+        xsize 620
+        ysize 470
+        padding (18, 14)
         vbox:
             spacing 8
             text "Settings" style "menu_label"
-            hbox:
-                spacing 10
-                text "Music volume" style "menu_button_text" xsize 170
-                bar value Preference("music volume") style "pref_bar"
-            hbox:
-                spacing 10
-                text "Voice volume" style "menu_button_text" xsize 170
-                bar value Preference("voice volume") style "pref_bar"
-            hbox:
-                spacing 10
-                text "Sound volume" style "menu_button_text" xsize 170
-                bar value Preference("sound volume") style "pref_bar"
-            hbox:
-                spacing 10
-                text "Text speed" style "menu_button_text" xsize 170
-                bar value Preference("text speed") style "pref_bar"
-            hbox:
-                spacing 10
-                text "Auto-forward" style "menu_button_text" xsize 170
-                bar value Preference("auto-forward time") style "pref_bar"
-            hbox:
-                spacing 10
-                text "Textbox opacity" style "menu_button_text" xsize 170
-                bar value FieldValue(persistent, "textbox_alpha", range=1.0) style "pref_bar"
+            grid 2 6:
+                xfill True
+                spacing 6
+                text "Music volume" style "menu_button_text" xsize 200
+                bar value Preference("music volume") style "pref_bar" yalign 0.5
+                text "Voice volume" style "menu_button_text" xsize 200
+                bar value Preference("voice volume") style "pref_bar" yalign 0.5
+                text "Sound volume" style "menu_button_text" xsize 200
+                bar value Preference("sound volume") style "pref_bar" yalign 0.5
+                text "Text speed" style "menu_button_text" xsize 200
+                bar value Preference("text speed") style "pref_bar" yalign 0.5
+                text "Auto-forward" style "menu_button_text" xsize 200
+                bar value Preference("auto-forward time") style "pref_bar" yalign 0.5
+                text "Textbox opacity" style "menu_button_text" xsize 200
+                bar value FieldValue(persistent, "textbox_alpha", range=1.0) style "pref_bar" yalign 0.5
             hbox:
                 spacing 8
-                text "Textbox color" style "menu_button_text" xsize 170
+                text "Textbox color" style "menu_button_text" xsize 200
                 for cname, rgb in TEXTBOX_COLORS:
                     button:
                         action SetField(persistent, "textbox_color", cname.lower())
@@ -369,49 +366,49 @@ screen custom_pause():
             textbutton "Save" action Show("custom_save") style "pause_button"
             textbutton "Load" action Show("custom_load") style "pause_button"
             textbutton "Quick Save" action QuickSave() style "pause_button"
-            textbutton "Quick Load" action QuickLoad() style "pause_button"
+            textbutton "Quick Load" action Show("pause_confirm", message="Load the quick save?", yes_action=QuickLoad(confirm=False)) style "pause_button"
             textbutton "Options" action Show("preferences") style "pause_button"
             textbutton "Controls" action Show("controls") style "pause_button"
-            textbutton "Quit Game" action Show("quit_confirm") style "pause_button"
+            textbutton "Quit Game" action Show("pause_confirm", message="Quit the game?", yes_action=MainMenu(confirm=False)) style "pause_button"
             textbutton "Back" action Return() style "pause_button" activate_sound "assets/se/menu_close.ogg"
 
 
-screen quit_confirm():
+screen pause_confirm(message, yes_action):
     # The original confirmation is a small window over the pause menu, with a
-    # glowing selection bar behind the focused answer.  "Yes" returns to the
-    # title screen (the pause menu's Quit Game, not the whole application).
+    # glowing selection bar behind the focused answer.
     modal True
     zorder 50
     default focused = 0
-    key "game_menu" action Hide("quit_confirm")
+    key "game_menu" action Hide("pause_confirm")
     frame:
         background textbox_background()
         xalign 0.5
         yanchor 0.0
         ypos 96
-        xsize 240
-        padding (12, 8)
+        xsize 220
+        padding (10, 6)
         vbox:
-            text "Quit the game?" style "menu_button_text" size 16 xalign 0.5
+            spacing 1
+            text message style "menu_button_text" size 15 xalign 0.5
             button:
-                action MainMenu(confirm=False)
+                action yes_action
                 xfill True
                 hovered SetScreenVariable("focused", 0)
                 fixed:
                     xfill True
                     if focused == 0:
-                        add "assets/images/menu/choice_glow.png" xysize (196, 22) xalign 0.5 yalign 0.5
-                    text "Yes" style "menu_button_text" size 16 xalign 0.5 yalign 0.5
+                        add "assets/images/menu/choice_glow.png" xysize (176, 18) xalign 0.5 yalign 0.5
+                    text "Yes" style "menu_button_text" size 15 xalign 0.5 yalign 0.5
             button:
-                action Hide("quit_confirm")
+                action Hide("pause_confirm")
                 xfill True
                 activate_sound "assets/se/menu_close.ogg"
                 hovered SetScreenVariable("focused", 1)
                 fixed:
                     xfill True
                     if focused == 1:
-                        add "assets/images/menu/choice_glow.png" xysize (196, 22) xalign 0.5 yalign 0.5
-                    text "No" style "menu_button_text" size 16 xalign 0.5 yalign 0.5
+                        add "assets/images/menu/choice_glow.png" xysize (176, 18) xalign 0.5 yalign 0.5
+                    text "No" style "menu_button_text" size 15 xalign 0.5 yalign 0.5
 
 
 screen controls():
@@ -446,9 +443,9 @@ screen choice(items):
         xalign 0.5
         yanchor 1.0
         ypos 245
-        xminimum 387
-        xmaximum 460
-        padding (14, 8)
+        xminimum 360
+        xmaximum 420
+        padding (12, 6)
         vbox:
             xalign 0.5
             spacing 2
@@ -456,25 +453,24 @@ screen choice(items):
                 button:
                     action i.action
                     xalign 0.5
-                    style "menu_button"
+                    style "choice_button"
                     hovered SetScreenVariable("focused", index)
                     unhovered SetScreenVariable("focused", -1)
                     hbox:
-                        spacing 6
+                        spacing 5
                         if focused == index:
-                            add choice_gem() xysize (22, 15) yalign 0.5
+                            add choice_gem() xysize (18, 13) yalign 0.5
                         else:
-                            null width 22
+                            null width 18
                         text i.caption:
-                            style "menu_button_text"
-                            size 18
+                            style "choice_button_text"
                             color ("#ffffff" if focused == index else "#c8cce0")
                             text_align 0.5
                             yalign 0.5
                         if focused == index:
-                            add choice_gem() xysize (22, 15) yalign 0.5
+                            add choice_gem() xysize (18, 13) yalign 0.5
                         else:
-                            null width 22
+                            null width 18
 
 
 screen custom_file_slots(title, me):
