@@ -149,7 +149,10 @@ def layout_characters(
             centres[i] - half[i] >= -0.5 and centres[i] + half[i] <= SCREEN_W + 0.5
             for i in range(len(order))
         )
-        return centres if spaced and inside else None
+        # With three or more characters the script's slots are simply too close
+        # for full-size artwork; keep the scale and accept some overlap there
+        # rather than shrinking everyone.
+        return centres if inside and (spaced or len(order) > 2) else None
 
     zoom = CHAR_SCALE
     centres = solve(zoom)
