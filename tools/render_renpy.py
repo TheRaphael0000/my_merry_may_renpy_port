@@ -587,6 +587,15 @@ def render(
             i += 1
             continue
 
+        if op == 0x3A:  # MoviePlay
+            video_id = (node.get("operands") or [None])[0]
+            if video_id in (0x240, 0x241):
+                lines.append(f'    $ renpy.movie_cutscene("assets/video/title_{video_id:03x}.mpg")')
+            else:
+                lines.append(f"    # movie {video_id} not extracted")
+            i += 1
+            continue
+
         if op in (0x38, 0x3F):  # character position
             char_pos[node["char_id"]] = node["x_center"]
             if node["char_id"] in char_state:

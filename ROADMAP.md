@@ -233,8 +233,10 @@ ignores (the original's "movements"), using the ISO opcodes:
       instead of a single generic `fade`.
 - [ ] Screen effects: `PlusEffect` (0x15/0x16/0x70), `Yurashi` (0x17), filters
       (0x34/0x35), `EffectMMM` (0x5A), flashes and shakes.
-- [ ] Movies (op 0x3A): play the MPEG clips with the original timing and
-      cancellation, then restore the scene.
+- [x] Movies (op 0x3A): play the original A240/A241 clip with
+      `renpy.movie_cutscene` (the opening uses A241).
+- [ ] Verify other movie ids/cancellation and scene restore if more clips are
+      found.
 - [ ] Title animation (see M5) and the menu transition motion.
 
 ## Technical notes
