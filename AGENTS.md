@@ -205,9 +205,12 @@ All eight programmes (O0..O7) decode and render end to end.
 - **BGM loops (2026-12-01):** `render_bgm.py` now writes `bgm_XXX_intro.ogg`
   and `bgm_XXX_loop.ogg` from the CSL loop markers, and scene playback does
   `play music intro` + `queue music loop`, so the intro is no longer repeated.
-- **Main menu (2026-12-01):** after Press Start, the menu is drawn directly
-  over the title art in a left column: yellow focus text, a `▶` marker and a
-  pink underline on the focused entry, keeping the current seven buttons.
+- **Main menu (2026-12-01):** after Press Start the menu is drawn directly over
+  the title art: New Game, Continue (Load / Quick Load / Short Cut), Extra
+  (Gallery / Music), Settings. Focused rows turn pink with a white-outlined
+  black label, a right-side arrow and a 4 px pink underline; submenus are
+  bottom-aligned with their parent. Quit was removed; right-click returns to
+  the Press Start stage. Music-room rows are single-line.
 - **Load/save menu (2026-12-01, first pass):** procedural pink/blue diamond
   lattice backgrounds, a file detail panel (number, screenshot, NO FILE) and
   an 8-slot page list with yellow focus, Prev/Next and Back. Chapter titles

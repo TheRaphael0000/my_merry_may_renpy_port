@@ -115,8 +115,12 @@ except the title screen, pause shell and load/save layout in M5/M8.
 #### Main menu
 
 - [x] Restyle the started menu over the title art: left column, yellow focus
-      text, a ▶ marker and a pink underline on the focused entry; keep the
-      current (extra) button set.
+      text, a ▶ marker and a pink underline on the focused entry.
+- [x] Order: New Game, Continue (Load / Quick Load / Short Cut), Extra
+      (Gallery / Music), Settings; Quit removed. Right-click/Esc on the main
+      menu returns to the Press Start stage and submenus close back to it.
+- [x] Submenus are bottom-aligned with their parent item.
+- [x] Music-room rows fit on one line.
 - [ ] Match the original decorative font/line art exactly.
 
 #### Title screen

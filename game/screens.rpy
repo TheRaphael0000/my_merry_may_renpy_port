@@ -175,12 +175,9 @@ screen main_menu():
             key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), SetScreenVariable("started", False)]
             $ menu_items = [
                 ("New Game", Start()),
-                ("Chapter Select", Show("chapter_select")),
-                ("Gallery", Show("gallery")),
-                ("Music", Show("music_room")),
-                ("Load", Show("custom_load")),
+                ("Continue", Show("continue_menu")),
+                ("Extra", Show("extra_menu")),
                 ("Settings", Show("preferences")),
-                ("Quit", Quit(confirm=False)),
             ]
             vbox:
                 xpos 44
@@ -197,9 +194,72 @@ screen main_menu():
                                 xsize 260
                                 ysize 30
                                 text label style "title_menu_text" color ("#ff9fce" if menu_focus == index else "#000000") yalign 0.5
-                                text "▶" style "title_menu_arrow" color ("#ff9fce" if menu_focus == index else "#000000") xalign 1.0 yalign 0.5
+                                text "▶" size 14 color ("#ff9fce" if menu_focus == index else "#000000") outlines [(2, "#ffffff", 0, 0)] xalign 1.0 yalign 0.5
                             if menu_focus == index:
                                 add Solid("#f0a0c8") xsize 260 ysize 4
+
+
+screen continue_menu():
+    modal True
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("continue_menu")]
+    default focus = 0
+
+    $ submenu = [
+        ("Load", [Hide("continue_menu"), Show("custom_load")]),
+        ("Quick Load", [Hide("continue_menu"), QuickLoad(confirm=False)]),
+        ("Short Cut", [Hide("continue_menu"), Show("chapter_select")]),
+    ]
+
+    vbox:
+        xpos 300
+        yanchor 1.0
+        ypos 266
+        spacing 2
+        for index, (label, act) in enumerate(submenu):
+            button:
+                action act
+                hovered SetScreenVariable("focus", index)
+                xsize 260
+                vbox:
+                    spacing 0
+                    fixed:
+                        xsize 240
+                        ysize 30
+                        text label style "title_menu_text" color ("#ff9fce" if focus == index else "#000000") yalign 0.5
+                        text "▶" size 14 color ("#ff9fce" if focus == index else "#000000") outlines [(2, "#ffffff", 0, 0)] xalign 1.0 yalign 0.5
+                    if focus == index:
+                        add Solid("#f0a0c8") xsize 240 ysize 4
+
+
+screen extra_menu():
+    modal True
+    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("extra_menu")]
+    default focus = 0
+
+    $ submenu = [
+        ("Gallery", [Hide("extra_menu"), Show("gallery")]),
+        ("Music", [Hide("extra_menu"), Show("music_room")]),
+    ]
+
+    vbox:
+        xpos 300
+        yanchor 1.0
+        ypos 298
+        spacing 2
+        for index, (label, act) in enumerate(submenu):
+            button:
+                action act
+                hovered SetScreenVariable("focus", index)
+                xsize 260
+                vbox:
+                    spacing 0
+                    fixed:
+                        xsize 240
+                        ysize 30
+                        text label style "title_menu_text" color ("#ff9fce" if focus == index else "#000000") yalign 0.5
+                        text "▶" size 14 color ("#ff9fce" if focus == index else "#000000") outlines [(2, "#ffffff", 0, 0)] xalign 1.0 yalign 0.5
+                    if focus == index:
+                        add Solid("#f0a0c8") xsize 240 ysize 4
 
 
 screen chapter_select():
@@ -283,17 +343,19 @@ screen music_room():
         vbox:
             spacing 6
             text "Music" style "menu_label"
-            text "Playing: [renpy.music.get_playing('music') or '—']" size 15
+            text "Playing: [renpy.music.get_playing('music') or '—']" size 15 xmaximum 580
             vpgrid:
                 cols 1
                 ysize 360
+                spacing 4
                 mousewheel True
                 draggable True
                 for bgm_id in sorted(BGM_FILES):
                     hbox:
                         spacing 10
-                        textbutton "Play" action Play("music", "assets/bgm/" + BGM_FILES[bgm_id]) style "menu_button"
-                        text BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) size 18
+                        ysize 24
+                        textbutton "Play" action Play("music", "assets/bgm/" + BGM_FILES[bgm_id]) style "menu_button" xsize 74
+                        text BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) size 16 xsize 500 yalign 0.5 layout "nobreak"
             hbox:
                 spacing 12
                 textbutton "Stop" action Stop("music") style "menu_button"
