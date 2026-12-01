@@ -56,8 +56,8 @@ pause-menu shell described in M5.
 - [ ] Use the original loop points (intro + loop body) instead of looping the
       whole rendered file.
 - [ ] Recreate the SPU2 ADSR envelopes for closer note articulation.
-- [ ] Drive the mouth from `LOC_RSYNC_R00` per-voice sync data instead of the
-      fixed ~12 Hz flap.
+- [x] Drive the mouth from `LOC_RSYNC_R00` per-voice sync data: 60 Hz u16
+      amplitude envelopes from `A000\A01B` (`tools/rsync_extract.py`).
 
 ### M3 - Presentation polish
 
@@ -86,6 +86,9 @@ pause-menu shell described in M5.
       bottom y=290, 16 px buttons).
 - [x] Quit Game opens the original-style small confirmation and returns to the
       main menu on Yes.
+- [ ] Quick Load should open the same Yes/No confirmation popup as Quit Game.
+- [ ] The Quit Game popup is too big and does not use the right highlight
+      sprite; match the reference size/art.
 
 #### Title screen
 
@@ -98,6 +101,7 @@ pause-menu shell described in M5.
       `A000\A007`) and the ©KID line at the bottom centre.
 - [x] Add the blinking "PRESS START BUTTON" text; Start plays `se_00` and
       reveals the menu.
+- [ ] Esc/right-click on the main menu returns to the Press Start title stage.
 - [ ] Match the original title font/positions exactly.
 - [ ] After a delay, transition into the animated title: multiple CGs layered
       as overlays, using `cg_331_00`..`cg_338_00`. Reverse-engineer the exact
@@ -133,8 +137,15 @@ pause-menu shell described in M5.
 
 - [x] Match the reference window size: 387 px minimum width, tighter padding
       and spacing for two answers.
+- [ ] The choice window is still too big; reduce it further toward the
+      reference proportions.
 - [x] Use a selection icon from the correct `A000\A001` element (the top
       diamond); verify by eye — the exact marker may still need a swap.
+
+#### Settings menu
+
+- [ ] Lay the settings out in two columns: labels on the left, sliders/values
+      aligned in a right-hand column (currently label+bar rows drift).
 
 #### Character sprites
 
