@@ -109,6 +109,45 @@ pause-menu shell described in M5.
       when an option is chosen. Locate the SE ids in the original menu code /
       `SeSta` calls, extract them and wire them to the port's menus.
 
+### M7 - Playtest fixes
+
+#### Textbox
+
+- [ ] Give the textbox a fixed size and position; it must never grow, shrink or
+      move between lines. Reference `standard_text_box.png`: about 584x139 at
+      x≈27, top y≈308 (raise/adjust the current 600x85 window).
+- [ ] Paginate overlong text into pages that fit the fixed box (the original
+      shows one page, waits for input, then shows the next) instead of letting
+      the window grow.
+- [ ] Put the speaker's name on the first line, inline before the dialogue and
+      quoted: `Hitoe: "First off, ..."` instead of a separate name line above
+      the text (see `standard_text_box_with_character.png`).
+- [ ] Match the exact textbox position/padding from the two standard-textbox
+      screenshots.
+
+#### Choice selection
+
+- [ ] Match the reference window size: about 387x76 at 640x480 for two answers
+      (see the choice screenshot), instead of the current 380-wide/auto layout.
+- [ ] Use the correct selection icon. The current one (cropped from
+      `A000\A001`) is wrong; find the icon the original draws beside the
+      focused answer and reproduce it.
+
+#### Character sprites
+
+- [ ] Crossfade when a character changes sprite/expression instead of swapping
+      instantly.
+- [ ] Sprites are too small: increase the drawn scale to match the original
+      (the reference character fills most of the screen height; the current
+      0.75 scale is too short).
+
+#### Game CG
+
+- [ ] Do not fall back to `cg_000_00` when a scene has no CG; show nothing /
+      keep the previous state instead.
+- [ ] Apply the CG zoom values from the script (carried by `op 0x02`/`0x2e`)
+      instead of always drawing the CG at 1:1.
+
 ## Technical notes
 
 - Overlays: `prog_read(n)` loads `cdrom0:\OLM\O%x.;1`; `O0` is the prologue,
