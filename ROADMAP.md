@@ -170,6 +170,8 @@ except the title screen, pause shell and load/save layout in M5/M8.
       pages on word boundaries).
 - [x] Put the speaker's name on the first line, inline and quoted:
       `Hitoe: "First off, ..."`.
+- [ ] Add the original bouncing end-of-line cursor (the small click-to-continue
+      indicator that bobs at the end of the text) in ADV mode.
 - [x] Match the reference textbox position/padding (18, 12).
 
 #### NVL narration
