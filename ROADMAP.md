@@ -24,11 +24,16 @@ except the title screen, pause shell and load/save layout in M5/M8.
 - [x] Lip-sync while a voice plays, driven by the original
       `LOC_RSYNC_R00` amplitude envelopes.
 - [x] BGM: Sony CSL HD/SQ/BD parsed and synthesised to OGG (all 30 tracks),
-      played/stopped at `op 0x13` / `op 0x14`.
+      played/stopped at `op 0x13` / `op 0x14`, looping at the original CSL
+      intro/loop points.
 - [x] Main-menu music: BGM id 1, "Spring colors" (the game's main theme).
 - [x] Music player screen (main and pause menus) to audition all 30 tracks,
       using the game's own track names.
-- [x] Simple custom load/save menu (`A000\A013` backdrop).
+- [x] Original-style load/save menu: pink/blue lattice, file detail panel,
+      8 slots per page and page navigation.
+- [x] Original-style title screen (Press Start, logo, A240/A241 movie attract)
+      and main menu (Continue/Extra submenus over the title art).
+- [x] Original menu SEs (move/press/open/close) and title-start sound.
 - [x] Basic VN settings: music/voice/sound volume, text speed, auto-forward,
       textbox opacity/colour and fullscreen.
 - [x] CG gallery of seen event CGs (`cgf3m`), reachable from the main and pause
@@ -96,8 +101,8 @@ except the title screen, pause shell and load/save layout in M5/M8.
 
 #### Pause menu
 
-- [x] Make the pause menu background transparent (keep the current scene visible
-      behind it; remove the dark full-screen backdrop).
+- [x] Make the pause menu background transparent in ADV (the scene stays
+      visible) while keeping the NVL backdrop during narration.
 - [x] Order the buttons vertically, top to bottom: **Save, Load, Quick Save,
       Quick Load, Options, Controls, Quit Game, Back**.
 - [x] Add the Controls entry (keyboard/gamepad bindings), either a simple
