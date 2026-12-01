@@ -370,18 +370,24 @@ def render(
         return identity if count >= len(votes) * 0.6 else None
 
     def flush_nvl_page() -> None:
-        """Emit the collected NVL page as one clear + one full-screen block.
+        """Emit the collected NVL page one paragraph at a time.
 
-        The original pauses 60 ms between the page's text records (``\\t60``);
-        the ``{w=0.06}`` tag reproduces that stagger so a page is not shown all
-        at once, while still taking a single click to turn the page.
+        Each paragraph appears instantly, fades in over 0.4 s and leaves a
+        0.8 s pause before the next one; the last paragraph waits for a click.
         """
         nonlocal nvl_page
-        page = "{w=0.06}\n".join(part for part in nvl_page if part)
+        parts = [part for part in nvl_page if part]
         nvl_page = []
-        if page:
-            lines.append("    nvl clear")
-            lines.append(f'    nvl_narrator "{renpy_escape(page)}"')
+        if not parts:
+            return
+        lines.append("    nvl clear")
+        for index, part in enumerate(parts):
+            last = index == len(parts) - 1
+            suffix = "" if last else "{nw}"
+            lines.append(f'    nvl_narrator "{renpy_escape(part)}{suffix}"')
+            lines.append("    with Dissolve(0.4)")
+            if not last:
+                lines.append("    pause 0.8")
     defined_labels = {
         n["label_id"] for n in nodes if n["kind"] == "command" and n["op"] == 0x08
     }

@@ -7,6 +7,10 @@
 define config.thumbnail_width = 160
 define config.thumbnail_height = 120
 
+# NVL paragraphs appear instantly (unlike the ADV typewriter) and are faded /
+# delayed one by one by the renderer.
+define nvl_narrator = Character(None, kind=nvl, what_slow_cps=0)
+
 init 999 python:
     # Enter the pause menu on right-click / Escape.
     _game_menu_screen = "custom_pause"

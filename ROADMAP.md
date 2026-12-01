@@ -183,8 +183,9 @@ except the title screen, pause shell and load/save layout in M5/M8.
 - [x] Add the small advance marker at the bottom-right.
 - [ ] Add the page indicator at the bottom-left (needs a reliable NVL page
       counter).
-- [x] Keep NVL pages paginated (a screen of text, wait, next page); the font
-      selection setting will apply once implemented.
+- [x] Keep NVL pages paginated (a screen of text, wait, next page); each
+      paragraph appears instantly, fades in over 0.4 s and leaves 0.8 s before
+      the next, with the last paragraph waiting for a click.
 
 #### Choice selection
 
