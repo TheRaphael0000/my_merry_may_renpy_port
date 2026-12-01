@@ -474,9 +474,7 @@ screen custom_file_slots(title, me):
     $ pattern = "assets/images/menu/save_pattern.png" if title == "Save" else "assets/images/menu/load_pattern.png"
     $ detail_slot = FileSlotName(selected, 8)
 
-    add Tile(pattern):
-        xfill True
-        yfill True
+    add Tile(pattern) xysize (640, 480)
     text (title.upper() + " MENU"):
         xpos 34
         ypos 6
