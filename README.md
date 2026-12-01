@@ -45,8 +45,8 @@ python build.py --iso MyMerryMay_EN.iso --reuse-assets --run  --renpy <path-to-r
 
 # or launch/lint directly (finds the SDK via --renpy, RENPY_SDK, PATH,
 # or a sibling ../renpy-8.6.2-sdk)
-python run_game.py
-python run_game.py --lint
+python start.py
+python start.py --lint
 ```
 
 `build.py` defaults to programmes `0,1` (`O0` opening + `O1` story); use

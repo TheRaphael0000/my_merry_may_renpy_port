@@ -9,9 +9,9 @@ Resolution order for the Ren'Py executable:
 4. a sibling ``../renpy-8.6.2-sdk/renpy.exe``
 
 Examples:
-    python run_game.py
-    python run_game.py --lint
-    python run_game.py --renpy D:/tools/renpy-sdk/renpy.exe
+    python start.py
+    python start.py --lint
+    python start.py --renpy D:/tools/renpy-sdk/renpy.exe
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ def find_renpy(explicit: Path | None) -> Path:
             return path
     raise SystemExit(
         "Ren'Py was not found. Add the SDK directory to PATH, set RENPY_SDK, "
-        "or run: python run_game.py --renpy <path to renpy.exe>"
+        "or run: python start.py --renpy <path to renpy.exe>"
     )
 
 
