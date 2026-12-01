@@ -134,6 +134,8 @@ except the title screen, pause shell and load/save layout in M5/M8.
 - [x] Right-click/Esc acts as Back in most menus (pause, settings, controls,
       gallery, music, save/load, chapter select, CG viewer and confirmations);
       in-game it opens the pause menu.
+- [ ] While the title video plays, overlay a smaller My Merry May logo in the
+      top-right corner (the static Press Start view keeps the full-size logo).
 - [ ] Match the original title font/positions exactly.
 - [x] After a delay, play the original title/opening movie: the "CG overlay"
       animation is the 110 s A240 MPEG-2 movie (104.4 s A241 for the cleared
