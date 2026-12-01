@@ -22,6 +22,14 @@ reflect the hack's modifications; do not assume stock KID behavior.
   character sprites and voicelines. Also provide a **simple custom Ren'Py
   load/save menu** using assets from the ISO — not a recreation of the original
   game's complex menus (title/config/gallery/extras stay on Ren'Py defaults).
+- **Do not launch the game ourselves** to test visual changes (2026-12-01).
+  Rebuild, run `--lint`, and ask the user to try the scene instead.
+- **Sprite tuning belongs in `tools/render_renpy.py`**, not in extraction, so
+  the generated Ren'Py script stays the single source of layout truth.
+- Sprite sizing/overlap preference (2026-12-01): 0.75 scale for 1–2 characters;
+  **two characters must never overlap**; **three or more keep 0.75** and may
+  overlap slightly while being spread across the screen. The **speaking
+  character must be drawn in front** of the others.
 
 ## Environment
 - Windows, PowerShell. `&&` is invalid in this PowerShell; use `;` or separate commands.
@@ -29,6 +37,9 @@ reflect the hack's modifications; do not assume stock KID behavior.
 - `git`, `7z`, `ffmpeg` and `ffprobe` on `PATH`.
 - Rust/cargo, MSVC `cl.exe`, and `dotnet` on `PATH`.
 - Working dir: this repository (the session's current directory).
+- Rebuild + verify loop (no ISO re-extraction needed):
+  `python build.py --iso MyMerryMay_EN.iso --reuse-assets --programs 0-7`, then
+  `python run_game.py --lint` (expect `58 menus, 1,357 images, 13 screens`).
 
 ## ISO facts (read-only analysis)
 - `MyMerryMay_EN.iso` = 1,742,536,704 bytes; volume `MY_MERRY_MAY`; boot
@@ -97,11 +108,15 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
 - `tools/decode_scripts.py` — verified script-VM decoder (opcodes, operands,
   4-word text records, block boundaries); emits the JSON IR.
 - `tools/render_renpy.py` — walks IR `nodes` and emits Ren'Py scenes with
-  backgrounds, fades, dialogue and waits.
+  backgrounds, fades, dialogue, menus and waits.  Owns character layout
+  (`layout_characters`, `ensure_bboxes`, `scene_widths`), speaker attribution
+  (`speaker_maps`, `slot_votes`/`note_sprite`/`slot_identity`) and the
+  foreground/z-order logic (`set_front`, `emit_chars`).
 - `tools/sprite_extract.py` — slices body (`stand_brc` -> `A018`) and mouth
   (`LOC_KUTI_R00` -> `A01A`) frames for the sprite ids the story uses.
-- `tools/sprite_compose.py` — overlays mouth frames at `(248,224)` and writes
-  `char_NNNN_0/1.png`.
+- `tools/sprite_compose.py` — overlays each sprite's mouth frames at that
+  sprite's own computed offset (it varies by character/pose) and writes
+  `char_NNNN_0/1.png` plus a manifest with the frame `bbox`.
 - `tools/voice_extract.py` — decodes CD-XA ADPCM voices from `A980`..`A983`
   (22050 Hz) to OGG/WAV.
 - `tools/iecs.py` — Sony CSL HD/SQ/BD parser and software synthesiser
@@ -116,6 +131,35 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
   vendor or ship) lives at `work/vendor/kidfile`, used only as a format oracle.
   `kidfile/examples/dump.rs` was added locally; its Cargo.toml was patched locally
   with `bytemuck = { version = "1.22.0", features = ["derive"] }` so it builds.
+
+## Project status (2026-12-01)
+All eight programmes (O0..O7) decode and render end to end.
+- **Coverage:** 8 programmes × 18 blocks → **114 scenes**, **31,621 dialogue
+  blocks**, **58 menus**. Lint clean (13 screens) at `game/script` ≈ 3.4 MB.
+- **Sprites:** **507** sprite indices / **1,014** frames (`char_NNNN_0/1.png`,
+  512×512) resolved via `stand_brc` → `A018` (body) and `LOC_KUTI_R00` → `A01A`
+  (mouth), composited per sprite with a computed mouth offset.
+- **Audio:** **3,179** voices at 44.1 kHz (`assets/voice/vNNNNN.ogg`) and **30**
+  BGM tracks rendered from the IECS/CSL data. Backgrounds: **342** CGs.
+- **Layout verification:** 15,884 single-sprite frames and 3,794 two-sprite
+  frames have no overlap; 827 three-sprite frames keep full size and overlap.
+- **Speaker foreground (in progress):** `op 0x0d` operand 0 is the speaker id
+  (3=Reu, 4=Lease, 5=Hitoe, 6=Motomi, 7=Tae, 8=Misao, 9=Ryo, 10=Kyohei,
+  2=Kyosuke). `render_renpy.speaker_maps` votes over every decoded scene
+  (single-character shots weight 2) and keeps sprites with ≥0.55 purity and
+  names with ≥0.6 consistency; `render` then sets the speaker to `zorder 1`
+  (others 0), retargets the mouth flap at them, and falls back to the slot's
+  last 8 sprites (≥60% majority) when the current sprite has no confident
+  owner. Fixed Motomi's *"I knew it, a ghost!!"* line in `o0p0b06` (sprite
+  `0484` is shared, so only the slot history identifies her). **Awaiting a
+  user re-test of that scene; slot windows/arguments are the tuning knobs if
+  another line raises the wrong character.**
+- Layout details: frame drawn at `CHAR_SCALE = 0.75` (512 → 384 px),
+  bottom-anchored at `ypos 96`; characters are laid out by their alpha bounding
+  box so the visible artwork is centred on the scripted x; pairs are pushed
+  apart keeping the mean position; 3+ are spread across the screen; zoom is
+  capped by `scene_widths` only when a pair cannot fit. Positions come from
+  `ChrPos0`/`ChrPos0Auto`; a character shown without one defaults to x=320.
 
 ## Next steps (in order)
 1. ~~Implement image pipeline~~ **DONE** (CPS, TIM2, ogdt, convert_images).
@@ -161,11 +205,11 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
     right-click.
 11. **Remaining**: `ChrDspw`/`ChrSclAuto` visual variants (the renderer keeps a
     0.75 scale and only shrinks a *pair* that cannot fit), lip-sync timing from
-    `LOC_RSYNC_R00` (currently a fixed ~12 Hz flap), and the IECS BGM
-    synthesiser.  Character placement uses each sprite's alpha bounding box: the
-    visible artwork is centred on the scripted x, two characters are spread
-    apart if they would overlap (keeping the mean position), and three or more
-    keep full size and are spread across the screen, accepting some overlap.
+    `LOC_RSYNC_R00` (currently a fixed ~12 Hz `MouthFlap`), and the IECS BGM
+    synthesiser fidelity.  Character placement uses each sprite's alpha bounding
+    box: the visible artwork is centred on the scripted x, two characters are
+    spread apart if they would overlap (keeping the mean position), and three or
+    more keep full size and are spread across the screen, accepting some overlap.
     Initial positions come from `ChrPos0`/`ChrPos0Auto`; characters shown without
     one default to 320 until the block positions them.  The speaking character
     is raised to `zorder 1` while everyone else is 0: `op 0x0d` operand 0 is the
@@ -174,6 +218,13 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
     over all decoded scenes; sprites with a clear majority only) and, for
     sprites shared between characters, through the slot's recent sprite
     history inside the scene.
+12. **Open questions / known gaps**: `op 0x07` (`TitleFlagManage`, 1,611 uses) is
+    still unmapped and may gate routes; `op 0x47 ChrDspt` is decoded but ignored
+    (it may re-place or re-show several characters with operands like
+    `[0, 2492919, 489, 128, 896, 512]`); positions do not persist across scenes;
+    some blocks render only part of their content (`p5b13`, `p4b08`) though no
+    unknown opcodes remain. Next validation target is a full read-through from
+    the opening to an ending.
 
 ## Legal boundary
 - The ISO is a **ROM-hack of KID's copyrighted game**: KID/rightsholders own the
