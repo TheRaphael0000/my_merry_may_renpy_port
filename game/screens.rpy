@@ -127,7 +127,7 @@ screen main_menu():
     default title_movie = False
 
     if not started and title_movie:
-        add Movie(("assets/video/title_241.mpg" if persistent.game_cleared else "assets/video/title_240.mpg"), play=True)
+        add Movie(play=("assets/video/title_241.mpg" if persistent.game_cleared else "assets/video/title_240.mpg"), size=(640, 480), loop=False)
         key "dismiss" action [SetScreenVariable("title_movie", False), Play("music", "assets/bgm/bgm_001.ogg", loop=True)]
         key "game_menu" action [SetScreenVariable("title_movie", False), Play("music", "assets/bgm/bgm_001.ogg", loop=True)]
         timer (106.0 if persistent.game_cleared else 112.0) action [SetScreenVariable("title_movie", False), Play("music", "assets/bgm/bgm_001.ogg", loop=True)]
