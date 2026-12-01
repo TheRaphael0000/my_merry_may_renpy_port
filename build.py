@@ -108,6 +108,22 @@ def extract_title_logo(iso_path: Path, out_png: Path) -> None:
     print(f"title logo -> {out_png}")
 
 
+def extract_title_movies(iso_path: Path, out_dir: Path) -> None:
+    """Copy the original title/opening movies A240 and A241."""
+    with ISO9660(iso_path) as iso:
+        entries = {e.path.upper(): e for e in iso.list_files()}
+        out_dir.mkdir(parents=True, exist_ok=True)
+        for number in (0x240, 0x241):
+            name = f"A240\\A{number:03X}."
+            entry = entries.get(name.upper())
+            if entry is None:
+                print(f"title movie {name} not found; skipping")
+                continue
+            dest = out_dir / f"title_{number:03x}.mpg"
+            dest.write_bytes(iso.read_file(entry))
+            print(f"title movie -> {dest}")
+
+
 # The four message-window colours of the original game (OptWinColMsg:
 # Green/Blue/Red/Black).  ``objSerihuWindow`` picks one of these RGB triples
 # from ``game_system[0] & 0xf`` and scales them x2 when drawing, so the
@@ -351,6 +367,7 @@ def main() -> None:
     n_se = copy_assets(work / "converted" / "se", game / "assets" / "se", "*.ogg")
     extract_menu_backdrop(iso, game / "assets" / "images" / "menu" / "menu_bg.png")
     extract_title_logo(iso, game / "assets" / "images" / "title" / "title_logo.png")
+    extract_title_movies(iso, game / "assets" / "video")
     write_textbox_frames(game / "assets" / "images" / "menu")
     write_choice_gems(iso, game / "assets" / "images" / "menu")
 

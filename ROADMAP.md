@@ -124,10 +124,12 @@ Known regressions and visible issues first, then the remaining shell work:
       gallery, music, save/load, chapter select, CG viewer and confirmations);
       in-game it opens the pause menu.
 - [ ] Match the original title font/positions exactly.
-- [ ] After a delay, transition into the animated title: multiple CGs layered
-      as overlays, using `cg_331_00`..`cg_338_00`. Reverse-engineer the exact
-      order, timing, layering and transitions from the original code and
-      reproduce the sequence.
+- [x] After a delay, play the original title/opening movie: the "CG overlay"
+      animation is the 110 s A240 MPEG-2 movie (104 s A241 for the cleared
+      variant). build.py copies both to `assets/video/`; the title screen plays
+      A240/A241 after 8 s idle and skips on click.
+- [ ] Verify the exact idle delay and A240/A241 selection from
+      `omemTitleRoop` (currently 8 s and cleared -> A241).
 
 ### M6 - Sound design
 

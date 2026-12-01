@@ -122,50 +122,58 @@ transform title_blink:
 screen main_menu():
     tag menu
     default started = False
+    default title_movie = False
 
-    add ("cg_340_00" if persistent.game_cleared else "cg_339_00")
-    add "assets/images/title/title_logo.png":
-        xpos 291
-        ypos 18
-        xysize (333, 161)
-    text "©KID":
-        xalign 0.5
-        yalign 0.90
-        size 22
-        color "#c8c8c8"
-        outlines [(2, "#555555", 0, 0)]
-
-    if not started:
-        text "PRESS START BUTTON":
-            xalign 0.5
-            yalign 0.70
-            size 26
-            color "#f6c8de"
-            outlines [(3, "#ffffff", 0, 0)]
-            at title_blink
-        button:
-            xfill True
-            yfill True
-            background None
-            hover_sound None
-            activate_sound "assets/se/title_start.ogg"
-            action SetScreenVariable("started", True)
+    if not started and title_movie:
+        add Movie(("assets/video/title_241.mpg" if persistent.game_cleared else "assets/video/title_240.mpg"), play=True)
+        key "dismiss" action [SetScreenVariable("title_movie", False), Play("music", "assets/bgm/bgm_001.ogg", loop=True)]
+        key "game_menu" action [SetScreenVariable("title_movie", False), Play("music", "assets/bgm/bgm_001.ogg", loop=True)]
+        timer (106.0 if persistent.game_cleared else 112.0) action [SetScreenVariable("title_movie", False), Play("music", "assets/bgm/bgm_001.ogg", loop=True)]
     else:
-        key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), SetScreenVariable("started", False)]
-        frame:
-            background "#00000099"
+        add ("cg_340_00" if persistent.game_cleared else "cg_339_00")
+        add "assets/images/title/title_logo.png":
+            xpos 291
+            ypos 18
+            xysize (333, 161)
+        text "©KID":
             xalign 0.5
-            yalign 0.72
-            padding (28, 18)
-            vbox:
-                spacing 6
-                textbutton "New Game" action Start() style "menu_button"
-                textbutton "Chapter Select" action Show("chapter_select") style "menu_button"
-                textbutton "Gallery" action Show("gallery") style "menu_button"
-                textbutton "Music" action Show("music_room") style "menu_button"
-                textbutton "Load" action Show("custom_load") style "menu_button"
-                textbutton "Settings" action Show("preferences") style "menu_button"
-                textbutton "Quit" action Quit(confirm=False) style "menu_button"
+            yalign 0.90
+            size 22
+            color "#c8c8c8"
+            outlines [(2, "#555555", 0, 0)]
+
+        if not started:
+            text "PRESS START BUTTON":
+                xalign 0.5
+                yalign 0.70
+                size 26
+                color "#f6c8de"
+                outlines [(3, "#ffffff", 0, 0)]
+                at title_blink
+            button:
+                xfill True
+                yfill True
+                background None
+                hover_sound None
+                activate_sound "assets/se/title_start.ogg"
+                action SetScreenVariable("started", True)
+            timer 8.0 action [Stop("music"), SetScreenVariable("title_movie", True)]
+        else:
+            key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), SetScreenVariable("started", False)]
+            frame:
+                background "#00000099"
+                xalign 0.5
+                yalign 0.72
+                padding (28, 18)
+                vbox:
+                    spacing 6
+                    textbutton "New Game" action Start() style "menu_button"
+                    textbutton "Chapter Select" action Show("chapter_select") style "menu_button"
+                    textbutton "Gallery" action Show("gallery") style "menu_button"
+                    textbutton "Music" action Show("music_room") style "menu_button"
+                    textbutton "Load" action Show("custom_load") style "menu_button"
+                    textbutton "Settings" action Show("preferences") style "menu_button"
+                    textbutton "Quit" action Quit(confirm=False) style "menu_button"
 
 
 screen chapter_select():
