@@ -18,12 +18,14 @@ style menu_label is text:
     color "#ffffff"
     outlines [(2, "#000000", 0, 0)]
 
-# Original menu SEs: 0x8140 (cursor move) and 0x8100 (confirm/select),
-# extracted from the common SE bank A040/A041/A042 by tools/se_extract.py.
-# Defined on the base button style so every menu/choice/confirm button gets them.
+# Original menu SEs, matching the game's own assignments:
+#   title start = 00, cursor move = 04, button press = 05, pause open = 06,
+#   menu close = 08.
+# Defined on the base button style so every menu/choice/confirm button gets the
+# move and press sounds automatically.
 style button:
-    hover_sound "assets/se/se_01.ogg"
-    activate_sound "assets/se/se_02.ogg"
+    hover_sound "assets/se/se_04.ogg"
+    activate_sound "assets/se/se_05.ogg"
 
 style menu_button is button:
     padding (10, 3)
@@ -141,7 +143,7 @@ screen chapter_select():
                 spacing 2
                 for scene_label, title in CHAPTERS:
                     textbutton f"{scene_label}  {title}" action [Stop("music", fadeout=0.5), Start(scene_label)] style "menu_button"
-            textbutton "Return" action Return() style "menu_button"
+            textbutton "Return" action Return() style "menu_button" activate_sound "assets/se/se_08.ogg"
 
 
 screen gallery():
@@ -173,7 +175,7 @@ screen gallery():
                             background "#222222"
                             xysize (140, 105)
                             text "???" align (0.5, 0.5) style "menu_button_text"
-            textbutton "Back" action Return() style "menu_button"
+            textbutton "Back" action Return() style "menu_button" activate_sound "assets/se/se_08.ogg"
 
 
 screen cg_view(cg_id):
@@ -181,7 +183,7 @@ screen cg_view(cg_id):
     zorder 200
     add Solid("#000000")
     add ("cg_%03d_00" % cg_id) align (0.5, 0.5)
-    textbutton "Back" action Hide("cg_view") xalign 0.98 yalign 0.02 style "menu_button"
+    textbutton "Back" action Hide("cg_view") xalign 0.98 yalign 0.02 style "menu_button" activate_sound "assets/se/se_08.ogg"
 
 
 screen music_room():
@@ -211,7 +213,7 @@ screen music_room():
             hbox:
                 spacing 12
                 textbutton "Stop" action Stop("music") style "menu_button"
-                textbutton "Back" action Return() style "menu_button"
+                textbutton "Back" action Return() style "menu_button" activate_sound "assets/se/se_08.ogg"
 
 
 screen preferences():
@@ -274,7 +276,7 @@ screen preferences():
             hbox:
                 spacing 12
                 textbutton "Fullscreen" action Preference("display", "toggle") style "menu_button"
-                textbutton "Return" action Return() style "menu_button"
+                textbutton "Return" action Return() style "menu_button" activate_sound "assets/se/se_08.ogg"
 
 
 screen say(who, what):
@@ -307,6 +309,7 @@ screen custom_load():
 
 screen custom_pause():
     tag menu
+    on "show" action Play("sound", "assets/se/se_06.ogg")
     # The original pause menu sits on the live scene (no dimmed backdrop) and
     # uses the same rounded message-window frame as the dialogue box, with a
     # small, tight button list just above where the textbox sits.
@@ -326,7 +329,7 @@ screen custom_pause():
             textbutton "Options" action ShowMenu("preferences") style "pause_button"
             textbutton "Controls" action ShowMenu("controls") style "pause_button"
             textbutton "Quit Game" action Show("quit_confirm") style "pause_button"
-            textbutton "Back" action Return() style "pause_button"
+            textbutton "Back" action Return() style "pause_button" activate_sound "assets/se/se_08.ogg"
 
 
 screen quit_confirm():
@@ -358,6 +361,7 @@ screen quit_confirm():
             button:
                 action Hide("quit_confirm")
                 xfill True
+                activate_sound "assets/se/se_08.ogg"
                 hovered SetScreenVariable("focused", 1)
                 fixed:
                     xfill True
@@ -385,7 +389,7 @@ screen controls():
             text "H — hide the text window" style "menu_button_text"
             text "S — screenshot" style "menu_button_text"
             text "Alt + Enter — fullscreen" style "menu_button_text"
-            textbutton "Back" action Return() style "menu_button"
+            textbutton "Back" action Return() style "menu_button" activate_sound "assets/se/se_08.ogg"
 
 
 screen choice(items):
@@ -455,7 +459,7 @@ screen custom_file_slots(title):
                             text FileTime(i, format="%m-%d %H:%M", empty="empty"):
                                 style "menu_button_text"
                                 size 12
-            textbutton "Back" action Return() style "menu_button"
+            textbutton "Back" action Return() style "menu_button" activate_sound "assets/se/se_08.ogg"
 
 
 # Full-screen text mode (the original game hides the ADV window for narration).
@@ -509,5 +513,5 @@ screen confirm(message, yes_action, no_action):
             hbox:
                 spacing 20
                 textbutton "Yes" action yes_action style "menu_button"
-                textbutton "No" action no_action style "menu_button"
+                textbutton "No" action no_action style "menu_button" activate_sound "assets/se/se_08.ogg"
     key "game_menu" action no_action

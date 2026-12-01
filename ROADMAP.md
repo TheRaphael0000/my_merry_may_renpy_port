@@ -106,14 +106,12 @@ pause-menu shell described in M5.
 
 - [x] Extract the original common SE bank (`vab_data[0]` = A040/A041/A042) to
       15 OGG one-shots (`tools/se_extract.py`).
-- [x] Play the original cursor-move SE when a menu button gains focus and the
-      confirm/select SE when it is activated (`style menu_button` hover/activate
-      sounds), covering the pause, title and choice menus.
-- [ ] Verify the SE-id → sample mapping by ear: 0x8140 is the cursor move and
-      0x8100 the confirm; the port currently maps them to `se_01` / `se_02`.
-      Swap them (or another sample) if they do not match the original.
-- [ ] Wire the remaining fixed menu ids: 0x8200 (cancel/back) and 0x8380
-      (error/blocked).
+- [x] Use the confirmed assignments: title Start `se_00`, cursor move `se_04`,
+      button press `se_05`, pause open `se_06`, menu close `se_08`.
+- [ ] Play `se_00` when Start is pressed on the new title screen (screen not
+      built yet).
+- [ ] Wire 0x8200 (cancel/back) and 0x8380 (error/blocked) as distinct SEs if
+      the port needs them beyond the close/back sound.
 
 ### M7 - Playtest fixes
 
