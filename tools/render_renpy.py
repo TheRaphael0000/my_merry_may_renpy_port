@@ -23,16 +23,15 @@ from pathlib import Path
 
 PS2_MARKERS_RE = re.compile(r"\\(?:FS|FE|LC|RC|O|o|k|p|d|n|t\d+|\d{2})")
 
-# The engine draws each 512x512 character frame at half size (the object base is
-# 256 px; its scissor matches the ~175x222 character) as an object anchored at
-# the bottom-centre of the 640x480 screen: setObjXY(x, 480) with origin
-# (-128, -256).  So the frame top is 480 - 256 = 224.
+# The engine draws the 512x512 character frame as an object anchored at the
+# bottom-centre of the 640x480 screen: setObjXY(x, 480).  The display scale is
+# tuned so the bust occupies the lower ~70% of the screen, as in the ISO.
 CHAR_FRAME = 512
-CHAR_SCALE = 0.5
+CHAR_SCALE = 0.75
 SCREEN_H = 480
-CHAR_SIZE = int(CHAR_FRAME * CHAR_SCALE)      # 256 on screen
-CHAR_Y = SCREEN_H - CHAR_SIZE                 # 224
-CHAR_X = CHAR_SIZE // 2                       # 128
+CHAR_SIZE = int(CHAR_FRAME * CHAR_SCALE)      # 384 on screen
+CHAR_Y = SCREEN_H - CHAR_SIZE                 # 96
+CHAR_X = CHAR_SIZE // 2                       # 192
 
 
 def strip_ps2_markers(text: str) -> str:
