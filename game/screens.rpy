@@ -139,7 +139,7 @@ screen main_menu():
             yalign 0.60
             size 26
             color "#f6c8de"
-            outlines [(3, "#7a5568", 0, 0)]
+            outlines [(3, "#ffffff", 0, 0)]
             at title_blink
         button:
             xfill True
@@ -386,10 +386,11 @@ screen pause_confirm(message, yes_action):
         yanchor 0.0
         ypos 96
         xsize 220
+        ysize 80
         padding (10, 6)
         vbox:
             spacing 1
-            text message style "menu_button_text" size 15 xalign 0.5
+            text message style "menu_button_text" size 15 color "#d0d0d0" xalign 0.5
             button:
                 action yes_action
                 xfill True
@@ -398,7 +399,7 @@ screen pause_confirm(message, yes_action):
                     xfill True
                     if focused == 0:
                         add "assets/images/menu/choice_glow.png" xysize (176, 18) xalign 0.5 yalign 0.5
-                    text "Yes" style "menu_button_text" size 15 xalign 0.5 yalign 0.5
+                    text "Yes" style "menu_button_text" size 15 color ("#1a1a1a" if focused == 0 else "#e0e0e0") xalign 0.5 yalign 0.5
             button:
                 action Hide("pause_confirm")
                 xfill True
@@ -408,7 +409,7 @@ screen pause_confirm(message, yes_action):
                     xfill True
                     if focused == 1:
                         add "assets/images/menu/choice_glow.png" xysize (176, 18) xalign 0.5 yalign 0.5
-                    text "No" style "menu_button_text" size 15 xalign 0.5 yalign 0.5
+                    text "No" style "menu_button_text" size 15 color ("#1a1a1a" if focused == 1 else "#e0e0e0") xalign 0.5 yalign 0.5
 
 
 screen controls():
