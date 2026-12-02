@@ -307,6 +307,15 @@ def write_choice_gems(iso_path: Path, out_dir: Path) -> None:
         tinted = Image.merge("HSV", (h, s, v)).convert("RGBA")
         tinted.putalpha(alpha)
         tinted.save(out_dir / f"choice_gem_{name}.png")
+        # The ADV "click to continue" cursor is the same diamond, drawn inline
+        # after the last character of a finished line.  Bake it at the size the
+        # dialogue uses so the inline image does not change the line height, and
+        # leave a small transparent gap so it does not touch the last glyph.
+        cursor = Image.new("RGBA", (21, 13), (0, 0, 0, 0))
+        cursor.alpha_composite(
+            tinted.resize((18, 13), Image.LANCZOS), (3, 0)
+        )
+        cursor.save(out_dir / f"adv_cursor_{name}.png")
     print(f"choice gems -> {out_dir}")
 
     # The horizontal selection flash used behind the focused menu item.  Soften

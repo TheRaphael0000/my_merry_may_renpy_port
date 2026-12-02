@@ -242,12 +242,18 @@ def main() -> None:
 
     # merged character definitions
     used: dict[str, str] = {}
-    lines = ["# Generated character definitions.", "define narrator = Character(None)", ""]
+    lines = [
+        "# Generated character definitions.",
+        "define narrator = Character(None" + rr.CHARACTER_CTC + ")",
+        "",
+    ]
     for name in speakers:
         safe = rr.ident(name, used)
         if safe == "narrator":
             continue
-        lines.append(f'define {safe} = Character({json.dumps(name, ensure_ascii=False)})')
+        lines.append(
+            f'define {safe} = Character({json.dumps(name, ensure_ascii=False)}{rr.CHARACTER_CTC})'
+        )
     lines.append("")
     (script_dir / "characters.rpy").write_text("\n".join(lines), encoding="utf-8")
 

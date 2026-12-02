@@ -24,6 +24,10 @@ from pathlib import Path
 
 PS2_MARKERS_RE = re.compile(r"\\(?:FS|FE|LC|RC|O|o|k|p|d|n|t\d+|\d{2})")
 
+# Appended to every ADV Character definition: the bobbing click-to-continue
+# cursor (defined in game/screens.rpy) sits right after the final character.
+CHARACTER_CTC = ', ctc=adv_cursor_ctc, ctc_position="nestled-close"'
+
 # Screen geometry.  The engine draws each 512x512 character frame with its
 # bottom-centre at (script x, 480): setObjXY(object, x, 480), scale 1.0.  The
 # frame is not re-scaled to its opaque content and characters are not spread
@@ -964,12 +968,14 @@ def render_characters(scene: dict) -> str:
         name = speaker_name(text)
         if name and name not in speakers:
             speakers.append(name)
-    lines = ["# Generated character definitions.", "define narrator = Character(None)", ""]
+    lines = ["# Generated character definitions.", "define narrator = Character(None" + CHARACTER_CTC + ")", ""]
     for name in speakers:
         safe = ident(name, used)
         if safe == "narrator":
             continue
-        lines.append(f'define {safe} = Character({json.dumps(name, ensure_ascii=False)})')
+        lines.append(
+            f'define {safe} = Character({json.dumps(name, ensure_ascii=False)}{CHARACTER_CTC})'
+        )
     lines.append("")
     return "\n".join(lines)
 

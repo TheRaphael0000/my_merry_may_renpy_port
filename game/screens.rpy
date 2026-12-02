@@ -24,6 +24,25 @@ image fade_overlay = Solid("#000")
 # a `flash` transition in 8.6, so define it here.
 define flash = Fade(0.08, 0.0, 0.42, color="#fff")
 
+# ADV click-to-continue cursor.  The ISO's message window bobs a small diamond
+# after the last character while the line waits for input (objSerihuWaitFunc
+# moves it on both axes); reuse the A000\A001 diamond that marks choices.
+init -1:
+    transform adv_cursor_bob:
+        xoffset 0
+        yoffset 0
+        ease 0.30 xoffset 2 yoffset 3
+        ease 0.30 xoffset 0 yoffset 0
+        repeat
+
+init -1 python:
+    adv_cursor_ctc = ConditionSwitch(
+        "persistent.textbox_color == 'green'", At("assets/images/menu/adv_cursor_green.png", adv_cursor_bob),
+        "persistent.textbox_color == 'red'", At("assets/images/menu/adv_cursor_red.png", adv_cursor_bob),
+        "persistent.textbox_color == 'black'", At("assets/images/menu/adv_cursor_black.png", adv_cursor_bob),
+        True, At("assets/images/menu/adv_cursor_blue.png", adv_cursor_bob),
+    )
+
 style menu_label is text:
     size 26
     color "#ffffff"

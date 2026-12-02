@@ -176,6 +176,13 @@ All eight programmes (O0..O7) decode and render end to end.
 - **Dialogue position (2026-12-01):** the say window is raised off the bottom
   edge to match the original (`xsize 600`, bottom at y=389), so a strip of the
   scene shows below it.
+- **ADV click-to-continue cursor (2026-12-02):** every ADV `Character` is
+  defined with `ctc=adv_cursor_ctc, ctc_position="nestled-close"`
+  (`tools/render_renpy.CHARACTER_CTC`), which draws the A000\A001 diamond
+  immediately after the final character of a finished line. `screens.rpy` bobs
+  it 2x3 px with ATL and swaps the art for the four textbox colours; `build.py`
+  writes `assets/images/menu/adv_cursor_<color>.png` (the choice gem at 18x13
+  plus a 3 px gap). NVL narration (`nvl_narrator`, kind `nvl`) has no cursor.
 - **Pause menu (2026-12-01):** shown over the live scene (no backdrop), centred,
   in the same generated message-window frame as the dialogue box, sized like the
   original (220 px wide, bottom y=290) with a tight 16 px button list. Buttons:
