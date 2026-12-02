@@ -20,6 +20,9 @@ image menu_bg = "assets/images/menu/menu_bg.png"
 # Black overlay used by the scripted FadeOut/FadeIn (op 0x43/0x44) so the
 # scene underneath is preserved while the screen fades to black.
 image fade_overlay = Solid("#000")
+# White flash used by the scripted PlusEffect (op 0x15); Ren'Py does not ship
+# a `flash` transition in 8.6, so define it here.
+define flash = Fade(0.08, 0.0, 0.42, color="#fff")
 
 style menu_label is text:
     size 26
