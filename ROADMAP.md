@@ -270,8 +270,9 @@ ignores (the original's "movements"), using the ISO opcodes:
 - [x] `BgUvAuto` / `BgUvSet` / `BgUvSave` (0x31/0x6D/0x37): animated and
       instant camera rectangles; the saved rectangle is tracked (restore TBD).
 - [x] Background/CG fades: `op 0x43` fades to black over its scripted frame
-      count, `op 0x44` fades back in, and `op 0x02` picks a type-specific
-      dissolve length.
+      count, `op 0x44` fades back in, `op 0x02` picks a type-specific
+      crossfade length, and `op 0x2E`/`0x4F` crossfade the new CG over the old
+      frame (including same-scene expression variants) instead of cutting.
 - [ ] Screen effects: `PlusEffect` (0x15/0x16/0x70), `Yurashi` (0x17), filters
       (0x34/0x35), `EffectMMM` (0x5A). `VibMac` (0x50) shakes and the type-1
       `PlusEffect` flash are implemented; the rest still needs the filter art.

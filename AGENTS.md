@@ -197,7 +197,9 @@ All eight programmes (O0..O7) decode and render end to end.
   `label ... Wait 1 ... Jnequ/IfMmm` loops are collapsed into one animation so
   the ATL is not restarted every frame. `op 0x43/0x44` fade through a black
   overlay (`fade_overlay` on the overlay layer) with the scripted frame
-  counts, `op 0x02` chooses a type-specific dissolve, `op 0x50` shakes with
+  counts, `op 0x02` chooses a type-specific crossfade (0/9 ≈ 0.45 s) and
+  `op 0x2E`/`0x4F` crossfade over 0.5 s (including same-scene CG expression
+  variants) rather than cutting to black, `op 0x50` shakes with
   `hpunch`/`vpunch`, and the type-1 `op 0x15` plays `flash`. `op 0x3C`
   ViewBgChar moves the camera and shows its sprite; `op 0x40` ChrDspw shows
   its cut-in sprite in the matching character slot (mode-specific motion is

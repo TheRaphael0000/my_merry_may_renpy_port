@@ -856,18 +856,18 @@ def render(
                     # op 0x2E carries the source rectangle (x, y, w, h) that
                     # fills the screen: the scripted camera zoom.
                     rect = (uv0[0], uv0[1], uv1[0], uv1[1])
-                transition = "fade"
+                transition = "Dissolve(0.50)"
                 if node.get("op") == 0x02:
                     fade_type = node.get("fade") or 0
                     seconds = {
-                        0: 0.3,
-                        1: 0.4,
-                        2: 0.5,
-                        3: 0.6,
-                        4: 0.7,
-                        9: 1.2,
-                        0x90001: 1.0,
-                    }.get(fade_type, 0.5)
+                        0: 0.45,
+                        1: 0.45,
+                        2: 0.50,
+                        3: 0.55,
+                        4: 0.60,
+                        9: 0.45,
+                        0x90001: 0.45,
+                    }.get(fade_type, 0.50)
                     transition = f"Dissolve({seconds:.2f})"
                 background_statement(stem, rect, transition)
                 bg_stem = stem
