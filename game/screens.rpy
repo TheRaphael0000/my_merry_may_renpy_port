@@ -112,6 +112,18 @@ init python:
             alpha=alpha,
         )
 
+    def choice_background():
+        wanted = (persistent.textbox_color or "blue").lower()
+        if not any(label.lower() == wanted for label, _ in TEXTBOX_COLORS):
+            wanted = "blue"
+        alpha = persistent.textbox_alpha
+        if alpha is None:
+            alpha = 0.75
+        return Transform(
+            Frame("assets/images/menu/choice_frame_%s.png" % wanted, 12, 12),
+            alpha=alpha,
+        )
+
     def choice_gem():
         wanted = (persistent.textbox_color or "blue").lower()
         if not any(label.lower() == wanted for label, _ in TEXTBOX_COLORS):
@@ -528,20 +540,21 @@ screen controls():
 
 
 screen choice(items):
-    # The original shows the choice list in the same window frame as the
-    # dialogue box, just above it, with diamond markers on the focused answer.
+    # The original shows the choice list in a compact message window near the
+    # bottom of the screen (the same place as the dialogue box), not a large
+    # box floating above it.
     default focused = 0
-    window:
-        background textbox_background()
+    frame:
+        background choice_background()
         xalign 0.5
         yanchor 1.0
-        ypos 245
-        xminimum 360
-        xmaximum 420
-        padding (12, 6)
+        ypos 426
+        xminimum 220
+        xmaximum 320
+        padding (8, 5)
         vbox:
             xalign 0.5
-            spacing 2
+            spacing 1
             for index, i in enumerate(items):
                 button:
                     action i.action
@@ -550,20 +563,20 @@ screen choice(items):
                     hovered SetScreenVariable("focused", index)
                     unhovered SetScreenVariable("focused", -1)
                     hbox:
-                        spacing 5
+                        spacing 4
                         if focused == index:
-                            add choice_gem() xysize (18, 13) yalign 0.5
+                            add choice_gem() xysize (14, 10) yalign 0.5
                         else:
-                            null width 18
+                            null width 14
                         text i.caption:
                             style "choice_button_text"
                             color ("#ffffff" if focused == index else "#c8cce0")
                             text_align 0.5
                             yalign 0.5
                         if focused == index:
-                            add choice_gem() xysize (18, 13) yalign 0.5
+                            add choice_gem() xysize (14, 10) yalign 0.5
                         else:
-                            null width 18
+                            null width 14
 
 
 screen custom_file_slots(title, me):

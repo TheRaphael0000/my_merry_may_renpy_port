@@ -209,6 +209,76 @@ GEM_BOX = (63, 10, 94, 31)
 GLOW_BOX = (32, 96, 176, 128)
 
 
+def write_choice_frames(iso_path: Path, out_dir: Path) -> None:
+    """Build the choice window background from the original A000\\A001 frame.
+
+    The sheet has a cyan beveled frame with a transparent interior.  The port
+    fills the interior with the window body colour, keeps the frame shape and
+    tints the border per window colour, then uses it as a 9-slice background.
+    """
+    import colorsys
+    from collections import deque
+
+    from PIL import Image
+
+    with ISO9660(iso_path) as iso:
+        entries = {e.path.upper(): e for e in iso.list_files()}
+        entry = entries.get("A000\\A001.")
+        if entry is None:
+            print("choice frame A000\\A001. not found; skipping")
+            return
+        blob = iso.read_file(entry)
+    sheet = decode_entry(blob)[0].convert("RGBA")
+    frame = sheet.crop((96, 0, 162, 72))
+    width, height = frame.size
+    alpha = frame.getchannel("A")
+    pixels = alpha.load()
+
+    # Mark transparent pixels reachable from the outside; the remaining
+    # transparent pixels are the window interior.
+    exterior = [[False] * width for _ in range(height)]
+    queue: deque[tuple[int, int]] = deque()
+    for x in range(width):
+        for y in (0, height - 1):
+            if pixels[x, y] == 0 and not exterior[y][x]:
+                exterior[y][x] = True
+                queue.append((x, y))
+    for y in range(height):
+        for x in (0, width - 1):
+            if pixels[x, y] == 0 and not exterior[y][x]:
+                exterior[y][x] = True
+                queue.append((x, y))
+    while queue:
+        x, y = queue.popleft()
+        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= nx < width and 0 <= ny < height:
+                if pixels[nx, ny] == 0 and not exterior[ny][nx]:
+                    exterior[ny][nx] = True
+                    queue.append((nx, ny))
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, (r, g, b) in TEXTBOX_PALETTE.items():
+        # Interior body, slightly translucent like the dialogue window.
+        image = Image.new("RGBA", frame.size, (0, 0, 0, 0))
+        body = image.load()
+        for y in range(height):
+            for x in range(width):
+                if pixels[x, y] == 0 and not exterior[y][x]:
+                    body[x, y] = (r // 2, g // 2, b // 2, 190)
+
+        # Recolour the cyan border towards the palette colour, preserving the
+        # bright highlight and the dark inner line.
+        hue, sat, _value = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+        h, s, v = frame.convert("RGB").convert("HSV").split()
+        h = Image.new("L", frame.size, round(hue * 255))
+        s = s.point(lambda x: min(255, round(x * min(1.0, sat * 2.2))))
+        border = Image.merge("HSV", (h, s, v)).convert("RGBA")
+        border.putalpha(alpha)
+        image.alpha_composite(border)
+        image.save(out_dir / f"choice_frame_{name}.png")
+    print(f"choice frames -> {out_dir}")
+
+
 def write_choice_gems(iso_path: Path, out_dir: Path) -> None:
     """Crop the choice marker from A000\\A001 and tint it per window colour."""
     import colorsys
@@ -466,6 +536,7 @@ def main() -> None:
     extract_title_logo(iso, game / "assets" / "images" / "title" / "title_logo.png")
     extract_title_movies(iso, game / "assets" / "video")
     write_textbox_frames(game / "assets" / "images" / "menu")
+    write_choice_frames(iso, game / "assets" / "images" / "menu")
     write_choice_gems(iso, game / "assets" / "images" / "menu")
     write_file_menu_patterns(game / "assets" / "images" / "menu")
 

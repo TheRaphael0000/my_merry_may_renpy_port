@@ -199,10 +199,9 @@ except the title screen, pause shell and load/save layout in M5/M8.
 
 #### Choice selection
 
-- [x] Initial reference sizing pass: 387 px minimum width, tighter padding
-      and spacing for two answers.
-- [x] Reduce further: 360 px minimum, 16 px text, 18 px markers, tighter
-      padding (verify against the screenshot).
+- [x] Compact ISO-style window: bottom centre at y=426, 220–320 px wide,
+      16 px answers, using the original `A000\A001` beveled frame (the old
+      screen inherited the 139 px `style window` height and was too large).
 - [ ] Gray out choices that were already picked in an earlier playthrough
       (track chosen options persistently; the original shows them grey).
 - [x] Use a selection icon from the correct `A000\A001` element (the top
