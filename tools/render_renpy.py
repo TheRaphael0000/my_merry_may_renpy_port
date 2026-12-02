@@ -333,29 +333,26 @@ def render(
             cid = node.get("char_id", -1)
             scene_widths[cid] = max(scene_widths.get(cid, 0.0), float(box[2] - box[0]))
 
-    def camera_params(rect: tuple[int, int, int, int]) -> tuple[float, float, float, float]:
-        """Map a source rectangle to (xpos, ypos, xzoom, yzoom)."""
-        x, y, w, h = rect
-        w = max(1, w)
-        h = max(1, h)
-        zx = SCREEN_W / w
-        zy = SCREEN_H / h
-        return (-x * zx, -y * zy, zx, zy)
-
     def emit_camera(rect: tuple[int, int, int, int], duration: float) -> bool:
         """Animate the current background's source rectangle to ``rect``."""
         nonlocal last_camera
         if not bg_stem or rect == bg_rect or last_camera == (bg_stem, rect):
             return False
-        ox, oy, ozx, ozy = camera_params(bg_rect)
-        nx, ny, nzx, nzy = camera_params(rect)
+        ox, oy, ow, oh = bg_rect
+        nx, ny, nw, nh = rect
+        ozx = SCREEN_W / max(1, ow)
+        ozy = SCREEN_H / max(1, oh)
+        nzx = SCREEN_W / max(1, nw)
+        nzy = SCREEN_H / max(1, nh)
+        # Animate the crop rectangle and the compensating zoom: the visible
+        # area always covers the screen, so no transparent checker shows
+        # through while the camera moves.
         lines.append(f"    show {bg_stem} as bg:")
-        lines.append(f"        xpos {ox:.1f}")
-        lines.append(f"        ypos {oy:.1f}")
+        lines.append(f"        crop ({ox}, {oy}, {ow}, {oh})")
         lines.append(f"        xzoom {ozx:.4f}")
         lines.append(f"        yzoom {ozy:.4f}")
         lines.append(
-            f"        linear {duration:.2f} xpos {nx:.1f} ypos {ny:.1f} "
+            f"        linear {duration:.2f} crop ({nx}, {ny}, {nw}, {nh}) "
             f"xzoom {nzx:.4f} yzoom {nzy:.4f}"
         )
         last_camera = (bg_stem, rect)
