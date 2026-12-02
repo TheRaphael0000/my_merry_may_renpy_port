@@ -235,8 +235,9 @@ Match the reference `load_menu.png` / `save_menu.png` (and the existing
 `A000\A013`/`A00C`/`A00D` menu art):
 
 - [x] Patterned backdrop: generated pink diamond lattice for Save and blue for
-      Load, slowly scrolling like the ISO, with a "SAVE MENU"/"LOAD MENU"
-      header and the current date/time.
+      Load (128 px tile / 16 px diamonds, pre-tiled to 1280x1024 and scrolled
+      128 px over 5 s with sub-pixel positions so it is smooth and edge-free),
+      with a "SAVE MENU"/"LOAD MENU" header and the current date/time.
 - [x] Top detail panel: "File N", the screenshot preview and "NO FILE" for an
       empty slot.
 - [x] Bottom slot list: 8 slots per page with number, title fallback and save
