@@ -208,6 +208,11 @@ All eight programmes (O0..O7) decode and render end to end.
   ViewBgChar moves the camera and shows its sprite; `op 0x40` ChrDspw shows
   its cut-in sprite in the matching character slot (mode-specific motion is
   still approximate).
+- **Screen coordinates (2026-12-02):** Ren'Py treats a float `xpos`/`ypos` as a
+  *fraction* of the screen (`0.5` = centre), so every generated position must be
+  an integer pixel value. The animator previously wrote `xpos 64.0`, which sent
+  sprites/CGs 64 screen-widths off-screen and exposed the developer checker.
+  Keep all `xpos`/`ypos` emissions integer.
 - **Playtest fixes (2026-12-01):** ADV text uses a fixed 584x139 box at (28,308)
   with the speaker inline and quoted (`Hitoe: "..."`), and pages at 200 chars on
   word boundaries. Sprites are drawn 1:1 with their bottom-centre at the
