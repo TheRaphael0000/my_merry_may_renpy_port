@@ -244,11 +244,11 @@ def render(
         lines.append("        xanchor 0.0")
         lines.append("        yanchor 0.0")
         lines.append(f"        zoom {oz:.4f}")
-        lines.append(f"        xpos {-ox * oz:.1f}")
-        lines.append(f"        ypos {-oy * oz:.1f}")
+        lines.append(f"        xpos {round(-ox * oz)}")
+        lines.append(f"        ypos {round(-oy * oz)}")
         lines.append(
             f"        linear {duration:.2f} zoom {nz:.4f} "
-            f"xpos {-nx * nz:.1f} ypos {-ny * nz:.1f}"
+            f"xpos {round(-nx * nz)} ypos {round(-ny * nz)}"
         )
         last_camera = (bg_stem, rect)
         return True
@@ -292,12 +292,12 @@ def render(
         lines.append(f'    show expression "char_{sprite:04d}_0" as char{cid} zorder {z}:')
         if animate and old is not None and old[0] == sprite:
             old_left, old_zoom, old_bottom = old[1], old[2], old[3]
-            lines.append(f"        xpos {old_left:.1f}")
-            lines.append(f"        ypos {old_bottom - CHAR_FRAME * old_zoom:.1f}")
+            lines.append(f"        xpos {round(old_left)}")
+            lines.append(f"        ypos {round(old_bottom - CHAR_FRAME * old_zoom)}")
             lines.append(f"        zoom {old_zoom:.4f}")
             lines.append(
-                f"        linear {animate:.3f} xpos {left:.1f} "
-                f"ypos {bottom - CHAR_FRAME * zoom:.1f} zoom {zoom:.4f}"
+                f"        linear {animate:.3f} xpos {round(left)} "
+                f"ypos {round(bottom - CHAR_FRAME * zoom)} zoom {zoom:.4f}"
             )
         else:
             lines.append(f"        xpos {round(left)}")
