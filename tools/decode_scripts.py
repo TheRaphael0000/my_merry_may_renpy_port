@@ -174,6 +174,7 @@ def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
     if op == 0x38:  # ChrPos0Auto: x is 16.16 fixed point, speed in frames
         return {
             "x_center": s16(operands[0] >> 16),
+            "y_center": 480 + s16(operands[0] & 0xFFFF),
             "speed": operands[1] & 0xFFFF,
             "char_id": operands[2],
         }
@@ -186,7 +187,12 @@ def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
             "frames": operands[3] & 0xFFFF,
         }
     if op == 0x3F:  # ChrPos0: instant position
-        return {"char_id": operands[0], "x_center": s16(operands[1])}
+        y = operands[2] if len(operands) > 2 else 480
+        if y in (0, 480) or (y & 0x40000000):
+            y = 480
+        else:
+            y = 480 + s16(y)
+        return {"char_id": operands[0], "x_center": s16(operands[1]), "y_center": y}
     if op == 0x3D:  # ChrSclAuto: scale is 1/512 units, frames in operand[2]
         return {
             "char_id": operands[0],

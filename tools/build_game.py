@@ -105,7 +105,6 @@ def main() -> None:
     char_manifest = None
     if args.char_manifest and args.char_manifest.exists():
         char_manifest = json.loads(args.char_manifest.read_text(encoding="utf-8"))
-        rr.ensure_bboxes(char_manifest, args.char_manifest.parent)
     voice_manifest = None
     if args.voice_manifest and args.voice_manifest.exists():
         voice_manifest = json.loads(args.voice_manifest.read_text(encoding="utf-8"))

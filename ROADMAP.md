@@ -219,7 +219,9 @@ except the title screen, pause shell and load/save layout in M5/M8.
 #### Character sprites
 
 - [x] Crossfade when a character changes sprite/expression (`with Dissolve(0.15)`).
-- [x] Increase the drawn scale from 0.75 to 0.9 (512 -> 461 px).
+- [x] Draw character frames exactly as the ISO does: 1:1 with the bottom-centre
+      at the scripted x and y=480, plus the scripted `ChrSclAuto` scale. No
+      content-based rescaling, spreading or automatic shrinking.
 
 #### Game CG
 
