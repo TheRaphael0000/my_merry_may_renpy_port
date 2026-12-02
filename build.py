@@ -306,6 +306,13 @@ def main() -> None:
     parser.add_argument("--lint", action="store_true", help="run Ren'Py lint after building")
     parser.add_argument("--run", action="store_true", help="launch the game after building")
     parser.add_argument(
+        "--screen",
+        type=int,
+        default=1,
+        metavar="N",
+        help="monitor for --run: 0 = primary, 1 = second, ... (default: 1)",
+    )
+    parser.add_argument(
         "--build",
         "--distribute",
         dest="build",
@@ -476,7 +483,7 @@ def main() -> None:
             print(f"\n[build] packaging the game into {args.build_dest}")
             distribute(renpy_exe, game.parent, args.build_dest.resolve(), args.build_package)
         if args.run:
-            raise SystemExit(launch(renpy_exe, game.parent))
+            raise SystemExit(launch(renpy_exe, game.parent, screen=args.screen))
 
 
 if __name__ == "__main__":

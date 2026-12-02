@@ -10,6 +10,8 @@ Resolution order for the Ren'Py executable:
 
 Examples:
     python start.py
+    python start.py --screen 0
+    python start.py --screen 1
     python start.py --lint
     python start.py --renpy D:/tools/renpy-sdk/renpy.exe
 """
@@ -28,10 +30,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 
 
-def _second_monitor_work_area() -> tuple[int, int, int, int] | None:
-    """Return the work area of the first non-primary monitor (Windows only)."""
+def _monitor_work_areas() -> list[tuple[int, int, int, int]]:
+    """Return monitor work areas, primary first, then left-to-right (Windows)."""
     if os.name != "nt":
-        return None
+        return []
 
     import ctypes
     from ctypes import wintypes
@@ -67,23 +69,24 @@ def _second_monitor_work_area() -> tuple[int, int, int, int] | None:
 
     user32.EnumDisplayMonitors(0, 0, MonitorEnumProc(callback), 0)
 
-    for left, top, right, bottom, primary in monitors:
-        if not primary:
-            return left, top, right, bottom
-    return None
+    primary = [m for m in monitors if m[4]]
+    others = sorted((m for m in monitors if not m[4]), key=lambda m: (m[0], m[1]))
+    ordered = (primary[:1] + others) or sorted(monitors, key=lambda m: (m[0], m[1]))
+    return [(left, top, right, bottom) for left, top, right, bottom, _ in ordered]
 
 
-def _move_window(pid: int) -> None:
-    """Move the Ren'Py window to the centre of the second monitor."""
-    work = _second_monitor_work_area()
-    if work is None:
+def _move_window(pid: int, screen: int = 1) -> None:
+    """Move the Ren'Py window to the centre of the requested monitor."""
+    areas = _monitor_work_areas()
+    if not areas:
         return
+    index = screen if 0 <= screen < len(areas) else 0
+    left, top, right, bottom = areas[index]
 
     import ctypes
     from ctypes import wintypes
 
     user32 = ctypes.windll.user32
-    left, top, right, bottom = work
 
     EnumWindowsProc = ctypes.WINFUNCTYPE(
         ctypes.c_int, wintypes.HWND, wintypes.LPARAM
@@ -157,15 +160,27 @@ def find_renpy(explicit: Path | None) -> Path:
     )
 
 
-def launch(exe: Path, base: Path, extra: list[str] | None = None) -> int:
-    """Run Ren'Py and, on Windows, put its window on the second monitor."""
+def launch(
+    exe: Path,
+    base: Path,
+    extra: list[str] | None = None,
+    screen: int = 1,
+) -> int:
+    """Run Ren'Py and, on Windows, centre its window on ``screen``.
+
+    ``screen`` indexes the monitors in the order returned by
+    :func:`_monitor_work_areas`: 0 is the primary display, then the others
+    from left to right. An out-of-range value falls back to the primary.
+    """
     cmd = [str(exe), str(base.resolve()), *(extra or [])]
     print("+", " ".join(cmd))
     proc = subprocess.Popen(
         cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
     )
     if os.name == "nt":
-        threading.Thread(target=_move_window, args=(proc.pid,), daemon=True).start()
+        threading.Thread(
+            target=_move_window, args=(proc.pid, screen), daemon=True
+        ).start()
     output, _ = proc.communicate()
     if output:
         print(output, end="")
@@ -179,6 +194,13 @@ def main() -> None:
     parser.add_argument("--renpy", type=Path, help="Ren'Py executable")
     parser.add_argument("--base", type=Path, default=ROOT, help="project base directory (contains game/)")
     parser.add_argument("--lint", action="store_true", help="run lint instead of launching")
+    parser.add_argument(
+        "--screen",
+        type=int,
+        default=1,
+        metavar="N",
+        help="monitor to open on: 0 = primary, 1 = second, ... (default: 1)",
+    )
     args, extra = parser.parse_known_args()
 
     exe = find_renpy(args.renpy)
@@ -192,7 +214,7 @@ def main() -> None:
             print(result.stdout, end="")
         raise SystemExit(result.returncode)
 
-    raise SystemExit(launch(exe, args.base, extra))
+    raise SystemExit(launch(exe, args.base, extra, args.screen))
 
 
 if __name__ == "__main__":
