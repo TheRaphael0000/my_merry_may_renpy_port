@@ -29,7 +29,7 @@ sys.path.insert(0, str(TOOLS))
 
 from iso9660 import ISO9660  # noqa: E402
 from cg_extract import decode_entry  # noqa: E402
-from start import find_renpy  # noqa: E402
+from start import find_renpy, launch  # noqa: E402
 
 # Programme 0 is the O0 prologue; its scene labels are named o0p0bNN.
 PROGRAM_PREFIX = {0: "o0p"}
@@ -476,7 +476,7 @@ def main() -> None:
             print(f"\n[build] packaging the game into {args.build_dest}")
             distribute(renpy_exe, game.parent, args.build_dest.resolve(), args.build_package)
         if args.run:
-            run_exe(renpy_exe, game.parent)
+            raise SystemExit(launch(renpy_exe, game.parent))
 
 
 if __name__ == "__main__":

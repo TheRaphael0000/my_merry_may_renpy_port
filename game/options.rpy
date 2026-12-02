@@ -10,6 +10,9 @@ define config.screen_height = 480
 # the pause menu still has its own Quit Game confirmation.
 init python:
     config.quit_action = Quit(confirm=False)
+    # start.py centres the window on the second monitor; do not let Ren'Py
+    # restore a stale saved position on the primary display instead.
+    preferences.restore_window_position = False
 
 # BGM id 1, "Spring colors", is the game's main theme (the first entry in its
 # BGM gallery). Play it on the main menu when the rendered track is present.
