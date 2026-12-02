@@ -335,15 +335,30 @@ def write_file_menu_patterns(out_dir: Path) -> None:
         "load": ((220, 231, 247), (86, 128, 200)),
     }
     for name, (bg, fg) in themes.items():
-        image = Image.new("RGBA", (64, 64), bg + (255,))
+        # 128 px tile with 16 px diamonds; the larger motif matches the ISO's
+        # save-menu lattice better than the old 64 px / 8 px version.
+        image = Image.new("RGBA", (128, 128), bg + (255,))
         draw = ImageDraw.Draw(image)
-        for y in range(-64, 128, 32):
-            for x in range(-64, 128, 32):
+        for y in range(-128, 256, 64):
+            for x in range(-128, 256, 64):
                 draw.polygon(
-                    [(x + 16, y), (x + 24, y + 8), (x + 16, y + 16), (x + 8, y + 8)],
+                    [
+                        (x + 32, y),
+                        (x + 48, y + 16),
+                        (x + 32, y + 32),
+                        (x + 16, y + 16),
+                    ],
                     fill=fg + (255,),
                 )
         image.save(out_dir / f"{name}_pattern.png")
+
+        # Pre-tile a large sheet so the scrolling transform never exposes an
+        # edge (the old 704x544 tile showed its end at the top-right).
+        big = Image.new("RGBA", (1280, 1024), bg + (255,))
+        for y in range(0, 1024, 128):
+            for x in range(0, 1280, 128):
+                big.alpha_composite(image, (x, y))
+        big.save(out_dir / f"{name}_pattern_big.png")
 
     # Right-pointing submenu triangle: pink fill with a white border.
     arrow = Image.new("RGBA", (16, 16), (0, 0, 0, 0))

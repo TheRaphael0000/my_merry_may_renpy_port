@@ -580,12 +580,9 @@ screen choice(items):
 
 
 transform menu_pattern_scroll:
-    xpos -32
-    ypos -32
-    xysize (704, 544)
-    xoffset 0
-    yoffset 0
-    linear 12.0 xoffset 64 yoffset 64
+    xpos absolute(-128.0)
+    ypos absolute(-128.0)
+    linear 5.0 xpos absolute(0.0) ypos absolute(0.0)
     repeat
 
 
@@ -593,12 +590,12 @@ screen custom_file_slots(title, me):
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide(me)]
     default selected = 1
 
-    $ pattern = "assets/images/menu/save_pattern.png" if title == "Save" else "assets/images/menu/load_pattern.png"
+    $ pattern = "assets/images/menu/save_pattern_big.png" if title == "Save" else "assets/images/menu/load_pattern_big.png"
     $ accent = "#c85a8c" if title == "Save" else "#5a7cc8"
     $ detail_slot = FileSlotName(selected, 8)
 
     # The ISO slowly scrolls the diamond lattice behind the file list.
-    add Tile(pattern) at menu_pattern_scroll
+    add pattern at menu_pattern_scroll
     text (title.upper() + " MENU"):
         xpos 34
         ypos 6
