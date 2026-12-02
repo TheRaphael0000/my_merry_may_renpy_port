@@ -137,10 +137,10 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
   `kidfile/examples/dump.rs` was added locally; its Cargo.toml was patched locally
   with `bytemuck = { version = "1.22.0", features = ["derive"] }` so it builds.
 
-## Project status (2026-12-01)
+## Project status (2026-12-02)
 All eight programmes (O0..O7) decode and render end to end.
-- **Coverage:** 8 programmes × 18 blocks → **114 scenes**, **31,621 dialogue
-  blocks**, **58 menus**. Lint clean (13 screens) at `game/script` ≈ 3.4 MB.
+- **Coverage:** 8 programmes × 18 blocks → **114 scenes**, **31,641 dialogue
+  blocks**, **58 menus**. Lint clean (18 screens) at `game/script` ≈ 3.4 MB.
 - **Sprites:** **827** sprite indices / **1,654** frames (`char_NNNN_0/1.png`,
   512×512) resolved via `stand_brc` → `A018` (body) and `LOC_KUTI_R00` → `A01A`
   (mouth), composited per sprite with a computed mouth offset. The set now also
