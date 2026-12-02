@@ -159,6 +159,9 @@ def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
             "char_id": operands[0] & 0xFFFF,
             "char_flags": operands[0] >> 16,
             "sprite": operands[1] & 0xFFFF,
+            # 0 means "do not change the position"; other values are the
+            # explicit centre x carried in the high half.
+            "x_center": s16(operands[1] >> 16),
         }
     if op == 0x31:  # BgUvAuto: target UV rectangle + duration in frames
         return {

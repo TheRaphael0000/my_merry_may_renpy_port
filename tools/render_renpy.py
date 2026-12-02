@@ -671,6 +671,9 @@ def render(
             sprite = node.get("sprite")
             char_id = node.get("char_id", -1)
             if sprite is not None and str(sprite) in char_available:
+                x_center = node.get("x_center") or 0
+                if x_center:
+                    char_pos[char_id] = x_center
                 changing = char_id in char_state and char_state.get(char_id) != sprite
                 last_char_id = char_id
                 char_state[char_id] = sprite

@@ -261,7 +261,10 @@ Scene 0101 uses BGM ids 20, 11, 7, 12.
 `op 0x04` (`oscrCharDisp`, on) / `op 0x05` (off) carry:
 
 * `operand[0] & 0xffff` -- character slot id (0..3; bit 31 is a flag);
-* `operand[1] & 0xffff` -- global **sprite index** (0..3037).
+* `operand[1] & 0xffff` -- global **sprite index** (0..3037);
+* `operand[1] >> 16` -- optional **centre x** for this display (signed
+  16-bit); `0` means "keep the current/default position".  Examples:
+  `0x3840760` = x 900, sprite 1888; `0x10000` = no x, sprite 0.
 
 Two 3038-entry tables of `(offset, size)` map the sprite index:
 
