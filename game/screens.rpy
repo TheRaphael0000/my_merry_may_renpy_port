@@ -579,97 +579,79 @@ screen choice(items):
                             null width 14
 
 
-style save_button is button:
-    padding (8, 3)
-
-style save_button_text is button_text:
-    size 16
-    color "#8a4060"
-    hover_color "#c00050"
-    selected_color "#c00050"
-    outlines [(1, "#ffffff", 0, 0)]
-
-
 screen custom_file_slots(title, me):
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide(me)]
     default selected = 1
 
-    $ is_save = title == "Save"
-    $ title_img = "assets/images/menu/save_title_save.png" if is_save else "assets/images/menu/save_title_load.png"
+    $ pattern = "assets/images/menu/save_pattern.png" if title == "Save" else "assets/images/menu/load_pattern.png"
     $ detail_slot = FileSlotName(selected, 8)
 
-    # The original save/load screen is the pastel menu backdrop with a pink
-    # diamond motif and the pink A000\A00C window pieces.
-    add "assets/images/menu/menu_bg.png"
-    add "assets/images/menu/save_pattern.png" xpos -20 ypos -20 alpha 0.45 zoom 1.4
-    add title_img xpos 22 ypos 10 zoom 1.3
+    add Tile(pattern) xysize (640, 480)
+    text (title.upper() + " MENU"):
+        xpos 34
+        ypos 6
+        size 24
+        color "#ffffff"
+        outlines [(2, "#3c4c5c", 0, 0)]
     text time.strftime("%Y.%m.%d  %H:%M"):
-        xalign 0.97
-        ypos 14
-        size 15
-        color "#8a4060"
-        outlines [(1, "#ffffff", 0, 0)]
+        xalign 0.98
+        ypos 8
+        size 16
+        color "#ffffff"
+        outlines [(2, "#3c4c5c", 0, 0)]
 
-    # Right-hand detail: file number, screenshot and the original labels.
-    text ("File %d" % selected):
-        xpos 366
-        ypos 72
-        size 20
-        color "#c00050"
-        outlines [(1, "#ffffff", 0, 0)]
-    add Frame("assets/images/menu/save_thumb.png", 12, 12) xpos 366 ypos 104 xysize (170, 130)
-    if FileLoadable(detail_slot):
-        add FileScreenshot(detail_slot) xpos 372 ypos 110 xysize (158, 118)
-        add "assets/images/menu/save_label_play.png" xpos 366 ypos 244 zoom 1.15
-        text FileTime(detail_slot, format="%H:%M"):
-            xpos 500
-            ypos 244
-            size 16
-            color "#8a4060"
-            outlines [(1, "#ffffff", 0, 0)]
-        add "assets/images/menu/save_label_date.png" xpos 366 ypos 268 zoom 1.15
-        text FileTime(detail_slot, format="%Y.%m.%d"):
-            xpos 500
-            ypos 268
-            size 16
-            color "#8a4060"
-            outlines [(1, "#ffffff", 0, 0)]
-    else:
-        text "NO FILE" xpos 366 ypos 244 size 26 color "#b00050" outlines [(1, "#ffffff", 0, 0)]
-
-    # Left-hand file list: eight slots, with the original pink oval behind the
-    # focused row.
-    for i in range(1, 9):
-        $ slot = FileSlotName(i, 8)
-        $ focused = selected == i
-        $ row_color = "#c00050" if focused else "#8a4060"
-        $ row_bg = Frame("assets/images/menu/save_glow.png", 48, 16) if focused else None
-        button:
-            action FileAction(slot)
-            hovered SetScreenVariable("selected", i)
-            xpos 22
-            ypos 64 + (i - 1) * 41
-            xsize 320
-            ysize 34
-            background row_bg
-            hbox:
-                spacing 8
-                xpos 14
-                yalign 0.5
-                text ("%02d" % i) style "menu_button_text" size 18 color row_color xsize 28
-                if FileLoadable(slot):
-                    text (FileSaveName(slot) or "Saved game") style "menu_button_text" size 16 color row_color xsize 205
-                    text FileTime(slot, format="%m/%d %H:%M") style "menu_button_text" size 13 color row_color xalign 1.0
+    frame:
+        background "#1e3a3ad8"
+        xpos 30
+        ypos 40
+        xsize 580
+        ysize 150
+        padding (12, 8)
+        hbox:
+            spacing 14
+            vbox:
+                xsize 340
+                spacing 2
+                text ("File %s" % detail_slot) style "menu_label" size 20
+                if FileLoadable(detail_slot):
+                    text (FileSaveName(detail_slot) or "Saved game") style "menu_button_text" size 18
+                    text FileTime(detail_slot, format="%Y.%m.%d  %H:%M") style "menu_button_text" size 16 color "#c8d8d8"
                 else:
-                    text "NO FILE" style "menu_button_text" size 15 color row_color
+                    text "NO FILE" size 28 color "#d8e4e4" xalign 0.5 yalign 0.5
+            add FileScreenshot(detail_slot) xysize (190, 134) xalign 1.0
+
+    frame:
+        background "#1e3a3ad8"
+        xpos 30
+        ypos 200
+        xsize 580
+        ysize 230
+        padding (12, 8)
+        vbox:
+            spacing 1
+            for i in range(1, 9):
+                $ slot = FileSlotName(i, 8)
+                $ row_color = "#ffdd88" if selected == i else "#ffffff"
+                button:
+                    action FileAction(slot)
+                    hovered SetScreenVariable("selected", i)
+                    xfill True
+                    hbox:
+                        spacing 10
+                        text slot style "menu_button_text" size 16 color row_color xsize 34
+                        if FileLoadable(slot):
+                            text (FileSaveName(slot) or "Saved game") style "menu_button_text" size 16 color row_color xsize 350
+                            text FileTime(slot, format="%y.%m.%d  %H:%M") style "menu_button_text" size 14 color ("#ffdd88" if selected == i else "#c8d8d8") xalign 1.0
+                        else:
+                            text "NO FILE" style "menu_button_text" size 16 color ("#ffdd88" if selected == i else "#b8c8c8")
 
     hbox:
-        xpos 22
-        ypos 440
+        xalign 0.5
+        yalign 0.97
         spacing 10
-        textbutton "◀ Prev" action FilePagePrevious() style "save_button"
-        textbutton "Next ▶" action FilePageNext() style "save_button"
-        textbutton "Back" action Hide(me) style "save_button" activate_sound "assets/se/menu_close.ogg"
+        textbutton "Prev" action FilePagePrevious() style "menu_button"
+        textbutton "Next" action FilePageNext() style "menu_button"
+        textbutton "Back" action Hide(me) style "menu_button" activate_sound "assets/se/menu_close.ogg"
 
 
 # Full-screen text mode (the original game hides the ADV window for narration).

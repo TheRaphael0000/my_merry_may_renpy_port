@@ -234,15 +234,18 @@ except the title screen, pause shell and load/save layout in M5/M8.
 Match the reference `load_menu.png` / `save_menu.png` (and the existing
 `A000\A013`/`A00C`/`A00D` menu art):
 
-- [x] Use the ISO art: pastel `A000\A013` backdrop, pink `A000\A00C` title
-      bitmaps ("SAVE MENU"/"LOAD MENU"), diamond motif, pink oval focus,
-      rounded thumbnail frame and File/Play Time/Save Date labels.
-- [x] Detail panel on the right (screenshot, play time, save date), 8-slot list
-      on the left, pink text with white outlines, Prev/Next/Back.
+- [x] Patterned backdrop: generated pink diamond lattice for Save and blue for
+      Load, with a "SAVE MENU"/"LOAD MENU" header and the current date/time.
+- [x] Top detail panel: "File N", the screenshot preview and "NO FILE" for an
+      empty slot.
+- [x] Bottom slot list: 8 slots per page with number, title fallback and save
+      time; the focused row turns yellow.
 - [ ] Chapter/quote save titles: set `save_name` per scene so the list matches
       the original titles.
 - [x] Page navigation (Prev/Next) and Back.
-- [ ] Footer hints: Start/Indicate, Sort/Change, Window Off, SHORT CUT.
+- [ ] Footer hints: Start/Indicate, Sort/Change, Window Off.
+- [ ] Reuse the ISO menu frames/art where available (currently procedural
+      pattern + dark teal panels).
 
 ### M9 - Original motion and transitions
 
