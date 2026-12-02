@@ -235,11 +235,13 @@ Match the reference `load_menu.png` / `save_menu.png` (and the existing
 `A000\A013`/`A00C`/`A00D` menu art):
 
 - [x] Patterned backdrop: generated pink diamond lattice for Save and blue for
-      Load, with a "SAVE MENU"/"LOAD MENU" header and the current date/time.
+      Load, slowly scrolling like the ISO, with a "SAVE MENU"/"LOAD MENU"
+      header and the current date/time.
 - [x] Top detail panel: "File N", the screenshot preview and "NO FILE" for an
       empty slot.
 - [x] Bottom slot list: 8 slots per page with number, title fallback and save
-      time; the focused row turns yellow.
+      time; the focused/hovered row uses the theme accent (pink Save / blue
+      Load) for its text.
 - [ ] Chapter/quote save titles: set `save_name` per scene so the list matches
       the original titles.
 - [x] Page navigation (Prev/Next) and Back.

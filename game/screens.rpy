@@ -579,14 +579,26 @@ screen choice(items):
                             null width 14
 
 
+transform menu_pattern_scroll:
+    xpos -32
+    ypos -32
+    xysize (704, 544)
+    xoffset 0
+    yoffset 0
+    linear 12.0 xoffset 64 yoffset 64
+    repeat
+
+
 screen custom_file_slots(title, me):
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide(me)]
     default selected = 1
 
     $ pattern = "assets/images/menu/save_pattern.png" if title == "Save" else "assets/images/menu/load_pattern.png"
+    $ accent = "#c85a8c" if title == "Save" else "#5a7cc8"
     $ detail_slot = FileSlotName(selected, 8)
 
-    add Tile(pattern) xysize (640, 480)
+    # The ISO slowly scrolls the diamond lattice behind the file list.
+    add Tile(pattern) at menu_pattern_scroll
     text (title.upper() + " MENU"):
         xpos 34
         ypos 6
@@ -631,19 +643,19 @@ screen custom_file_slots(title, me):
             spacing 1
             for i in range(1, 9):
                 $ slot = FileSlotName(i, 8)
-                $ row_color = "#ffdd88" if selected == i else "#ffffff"
+                $ row_color = accent if selected == i else "#ffffff"
                 button:
                     action FileAction(slot)
                     hovered SetScreenVariable("selected", i)
                     xfill True
                     hbox:
                         spacing 10
-                        text slot style "menu_button_text" size 16 color row_color xsize 34
+                        text slot style "menu_button_text" size 16 color row_color hover_color row_color selected_color row_color xsize 34
                         if FileLoadable(slot):
-                            text (FileSaveName(slot) or "Saved game") style "menu_button_text" size 16 color row_color xsize 350
-                            text FileTime(slot, format="%y.%m.%d  %H:%M") style "menu_button_text" size 14 color ("#ffdd88" if selected == i else "#c8d8d8") xalign 1.0
+                            text (FileSaveName(slot) or "Saved game") style "menu_button_text" size 16 color row_color hover_color row_color selected_color row_color xsize 350
+                            text FileTime(slot, format="%y.%m.%d  %H:%M") style "menu_button_text" size 14 color (accent if selected == i else "#c8d8d8") hover_color (accent if selected == i else "#c8d8d8") xalign 1.0
                         else:
-                            text "NO FILE" style "menu_button_text" size 16 color ("#ffdd88" if selected == i else "#b8c8c8")
+                            text "NO FILE" style "menu_button_text" size 16 color (accent if selected == i else "#b8c8c8") hover_color (accent if selected == i else "#b8c8c8")
 
     hbox:
         xalign 0.5
