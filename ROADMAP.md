@@ -241,8 +241,11 @@ Match the reference `load_menu.png` / `save_menu.png` (and the existing
 - [x] Top detail panel: "File N", the screenshot preview and "NO FILE" for an
       empty slot.
 - [x] Bottom slot list: 8 slots per page with number, title fallback and save
-      time; the focused/hovered row uses the theme accent (pink Save / blue
-      Load) for its text.
+      time; the hovered row uses the theme accent (pink Save / blue Load) for
+      its text plus a matching row tint, driven by the button's own hover state.
+      Save slots use `FileSave`, load slots `FileLoad(confirm=False)` — empty
+      load slots stay focusable but do nothing (the old `FileAction` saved into
+      them).
 - [ ] Chapter/quote save titles: set `save_name` per scene so the list matches
       the original titles.
 - [x] Page navigation (Prev/Next) and Back.

@@ -79,6 +79,10 @@ default persistent.game_cleared = False
 default nvl_active = False
 default persistent.seen_cgs = set()
 
+# Row under the mouse in the load/save file list (0 = none), used for the
+# file detail panel above the list.
+default file_hover = -1
+
 init python:
     import time
 
@@ -461,10 +465,13 @@ screen say(who, what):
 
 screen custom_save():
     modal True
+    on "show" action SetVariable("file_hover", -1)
     use custom_file_slots("Save", "custom_save")
+
 
 screen custom_load():
     modal True
+    on "show" action SetVariable("file_hover", -1)
     use custom_file_slots("Load", "custom_load")
 
 
@@ -588,11 +595,12 @@ transform menu_pattern_scroll:
 
 screen custom_file_slots(title, me):
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide(me)]
-    default selected = 1
 
-    $ pattern = "assets/images/menu/save_pattern_big.png" if title == "Save" else "assets/images/menu/load_pattern_big.png"
-    $ accent = "#c85a8c" if title == "Save" else "#5a7cc8"
-    $ detail_slot = FileSlotName(selected, 8)
+    $ is_save = title == "Save"
+    $ pattern = "assets/images/menu/save_pattern_big.png" if is_save else "assets/images/menu/load_pattern_big.png"
+    $ accent = "#c85a8c" if is_save else "#5a7cc8"
+    $ detail_row = file_hover if file_hover > 0 else 1
+    $ detail_slot = FileSlotName(detail_row, 8)
 
     # The ISO slowly scrolls the diamond lattice behind the file list.
     add pattern at menu_pattern_scroll
@@ -640,19 +648,26 @@ screen custom_file_slots(title, me):
             spacing 1
             for i in range(1, 9):
                 $ slot = FileSlotName(i, 8)
-                $ row_color = accent if selected == i else "#ffffff"
+                $ slot_action = FileSave(slot) if is_save else FileLoad(slot, confirm=False)
                 button:
-                    action FileAction(slot)
-                    hovered SetScreenVariable("selected", i)
+                    action slot_action
+                    # Keep every row focusable, even when the slot is empty: the
+                    # original lets the cursor move over empty files, and an empty
+                    # slot's FileLoad is a no-op when activated.
+                    sensitive True
+                    hovered SetVariable("file_hover", i)
+                    unhovered SetVariable("file_hover", -1)
                     xfill True
+                    background None
+                    hover_background Solid(accent + "33")
                     hbox:
                         spacing 10
-                        text slot style "menu_button_text" size 16 color row_color hover_color row_color selected_color row_color xsize 34
+                        text slot style "menu_button_text" size 16 color "#ffffff" hover_color accent xsize 34
                         if FileLoadable(slot):
-                            text (FileSaveName(slot) or "Saved game") style "menu_button_text" size 16 color row_color hover_color row_color selected_color row_color xsize 350
-                            text FileTime(slot, format="%y.%m.%d  %H:%M") style "menu_button_text" size 14 color (accent if selected == i else "#c8d8d8") hover_color (accent if selected == i else "#c8d8d8") xalign 1.0
+                            text (FileSaveName(slot) or "Saved game") style "menu_button_text" size 16 color "#ffffff" hover_color accent xsize 350
+                            text FileTime(slot, format="%y.%m.%d  %H:%M") style "menu_button_text" size 14 color "#c8d8d8" hover_color accent xalign 1.0
                         else:
-                            text "NO FILE" style "menu_button_text" size 16 color (accent if selected == i else "#b8c8c8") hover_color (accent if selected == i else "#b8c8c8")
+                            text "NO FILE" style "menu_button_text" size 16 color "#b8c8c8" hover_color accent
 
     hbox:
         xalign 0.5
