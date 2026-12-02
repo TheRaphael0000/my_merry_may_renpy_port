@@ -340,20 +340,20 @@ def render(
             return False
         ox, oy, ow, oh = bg_rect
         nx, ny, nw, nh = rect
-        ozx = SCREEN_W / max(1, ow)
-        ozy = SCREEN_H / max(1, oh)
-        nzx = SCREEN_W / max(1, nw)
-        nzy = SCREEN_H / max(1, nh)
-        # Animate the crop rectangle and the compensating zoom: the visible
-        # area always covers the screen, so no transparent checker shows
-        # through while the camera moves.
+        oz = SCREEN_W / max(1, ow)
+        nz = SCREEN_W / max(1, nw)
+        # Uniform zoom of the whole image, anchored top-left, so every frame
+        # covers the screen while the camera pans/zooms.
+        lines.append(f"    show {bg_stem} as bgbak zorder -1")
         lines.append(f"    show {bg_stem} as bg:")
-        lines.append(f"        crop ({ox}, {oy}, {ow}, {oh})")
-        lines.append(f"        xzoom {ozx:.4f}")
-        lines.append(f"        yzoom {ozy:.4f}")
+        lines.append("        xanchor 0.0")
+        lines.append("        yanchor 0.0")
+        lines.append(f"        zoom {oz:.4f}")
+        lines.append(f"        xpos {-ox * oz:.1f}")
+        lines.append(f"        ypos {-oy * oz:.1f}")
         lines.append(
-            f"        linear {duration:.2f} crop ({nx}, {ny}, {nw}, {nh}) "
-            f"xzoom {nzx:.4f} yzoom {nzy:.4f}"
+            f"        linear {duration:.2f} zoom {nz:.4f} "
+            f"xpos {-nx * nz:.1f} ypos {-ny * nz:.1f}"
         )
         last_camera = (bg_stem, rect)
         return True
