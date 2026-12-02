@@ -149,6 +149,7 @@ def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
         return {
             "bg_id": operands[1] & 0xFFFF,
             "fade": operands[0],
+            "fade_type": operands[0] & 0xFFFF,
             "mode": operands[2] if len(operands) > 2 else None,
         }
     if op == 0x03:  # BgFadeOff: single operand
@@ -159,18 +160,55 @@ def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
             "char_flags": operands[0] >> 16,
             "sprite": operands[1] & 0xFFFF,
         }
+    if op == 0x31:  # BgUvAuto: target UV rectangle + duration in frames
+        return {
+            "bg_uv0": [operands[0] >> 16, operands[0] & 0xFFFF],
+            "bg_uv1": [operands[1] >> 16, operands[1] & 0xFFFF],
+            "frames": operands[2] & 0x7FFF,
+            "indirect": bool(operands[2] & 0x8000),
+        }
+    if op == 0x6D:  # BgUvSet: x, y, width, height
+        return {"bg_rect": [v & 0xFFFF for v in operands]}
+    if op == 0x37:  # BgUvSave: remember the current UV rectangle
+        return {"bg_uv_save": True}
     if op == 0x38:  # ChrPos0Auto: x is 16.16 fixed point, speed in frames
         return {
             "x_center": s16(operands[0] >> 16),
-            "speed": operands[1],
+            "speed": operands[1] & 0xFFFF,
             "char_id": operands[2],
+        }
+    if op == 0x3C:  # ViewBgChar: sprite + slot, UV rectangle, frames
+        return {
+            "char_id": operands[0] >> 16,
+            "sprite": operands[0] & 0xFFFF,
+            "bg_uv0": [operands[1] >> 16, operands[1] & 0xFFFF],
+            "bg_uv1": [operands[2] >> 16, operands[2] & 0xFFFF],
+            "frames": operands[3] & 0xFFFF,
         }
     if op == 0x3F:  # ChrPos0: instant position
         return {"char_id": operands[0], "x_center": s16(operands[1])}
-    if op == 0x3D:  # ChrSclAuto
-        return {"char_id": operands[0], "scale": operands[1], "speed": operands[2]}
-    if op == 0x40:  # ChrDspw
-        return {"sprite": operands[1] & 0xFFFF, "mode": operands[0]}
+    if op == 0x3D:  # ChrSclAuto: scale is 1/512 units, frames in operand[2]
+        return {
+            "char_id": operands[0],
+            "scale": (operands[1] >> 16) / 512.0,
+            "frames": operands[2] & 0x7FFF,
+            "indirect": bool(operands[2] & 0x8000),
+        }
+    if op == 0x40:  # ChrDspw: sprite cut-in (mode, flags|sprite, x, y, slot)
+        return {
+            "mode": operands[0],
+            "sprite": operands[1] & 0xFFFF,
+            "char_flags": operands[1] >> 16,
+            "x": s16(operands[2]),
+            "y": s16(operands[3]),
+            "char_id": operands[4],
+        }
+    if op == 0x43:  # FadeOut: frames in the high half, mode in the low half
+        return {"frames": operands[0] >> 16, "fade_mode": operands[0] & 0xFFFF}
+    if op == 0x44:  # FadeIn: duration in frames
+        return {"frames": operands[0]}
+    if op == 0x50:  # VibMac: shake strength
+        return {"strength": operands[0]}
     if op == 0x2E:  # BgDispEx: cg id + two UV rectangles
         return {
             "bg_id": operands[0] & 0xFFFF,

@@ -288,6 +288,33 @@ Positions are separate commands:
 The engine draws the 512x512 body at `(x_center - 256, 0)`; the mouth patch is
 part of the body image, so the port composites it directly.
 
+## Motion opcodes (verified 2026-12-02)
+
+- `op 0x31` (`BgUvAuto`) `[xy0, wh1, frames]`: animates the background source
+  rectangle from the current value toward `(x=xy0>>16, y=xy0&0xffff,
+  w=wh1>>16, h=wh1&0xffff)`. The low 15 bits of the third word are the frame
+  count; if bit 15 is set, the high half is an indirect variable reference.
+- `op 0x6D` (`BgUvSet`) `[x, y, w, h]`: sets the source rectangle immediately.
+- `op 0x37` (`BgUvSave`) saves the current rectangle (no operands).
+- `op 0x2E` (`BgDispEx`) `[bg|flags, xy0, wh1]`: displays a CG and sets the
+  source rectangle `(x, y, w, h)`.
+- `op 0x38` (`ChrPos0Auto`) `[(x<<16)|y, speed, slot]`: slides the character
+  toward `x` with `y` measured from 480; `speed` is the frame count.
+- `op 0x3D` (`ChrSclAuto`) `[slot, (scale<<16)|?, frames]`: `scale/512` is the
+  multiplier (`0x200` = 1.0); bit 15 of `frames` means indirect.
+- `op 0x3C` (`ViewBgChar`) `[sprite|slot<<16, xy0, wh1, frames]`: moves the
+  camera to the rectangle and shows the sprite in the slot.
+- `op 0x40` (`ChrDspw`) `[mode, flags|sprite, x, y, unk]`: alternate sprite
+  display/cut-in; the target slot is not encoded, so the port matches the
+  sprite identity to an existing slot.
+- `op 0x43` (`FadeOut`) `[(frames<<16)|mode, ?]`: fade to black over `frames`;
+  `op 0x44` (`FadeIn`) `[frames]`: fade back in.
+- `op 0x50` (`VibMac`) `[strength]`: screen shake.
+- `op 0x15` (`PlusEffect`) `[type, frames, ?]`: type 1 is the white flash.
+- The original animates via per-frame loops (`Wait 1` plus `0x32 Jnequ` or
+  `0x30 IfMmm(..., -1)`); `render_renpy.py` collapses those bodies into a
+  single ATL move using the loop count or the longest body duration.
+
 ## Voice lines (verified)
 
 `op 0x0d` (`oscrXA`) passes `operand[1]` straight to `CDXA_Play2` and also uses

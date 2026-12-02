@@ -40,6 +40,8 @@ except the title screen, pause shell and load/save layout in M5/M8.
       menus.
 - [x] Original dialogue-box position (raised off the bottom edge) and the choice
       layout (blue default window, list above the box, focused-answer diamonds).
+- [x] Scripted motion: CG/background camera pans and zooms, character slides
+      and scale changes, scripted fade timings, screen shake/flash.
 - [x] Ren'Py 8.6.2 lint clean; launch without traceback.
 
 ## Suggested order
@@ -53,8 +55,9 @@ except the title screen, pause shell and load/save layout in M5/M8.
    mapping, and loading from the pause menu.
 4. **Title/NVL/save polish**: original fonts/positions, NVL page counter,
    load/save footer hints (`Start/Indicate`, `Sort/Change`, `Window Off`).
-5. **Motion fidelity** (M9): `ChrSclAuto`/`ChrDspw`, `CgMove`, `BgUv*` and the
-   screen effects.
+5. **Motion fidelity** (M9): camera/character moves are in; the remaining
+   pieces are the `ChrDspw` mode motion, filters/`EffectMMM` and the
+   closed-eyes screen blackout.
 6. **Audio fidelity** (M2): SPU2 ADSR/articulation.
 7. **M1 flags**: map `TitleFlagManage` if it gates routes (the 140 seen-scene
    bits may also drive the completion variant).
@@ -86,9 +89,9 @@ except the title screen, pause shell and load/save layout in M5/M8.
 
 ### M3 - Presentation polish
 
-- [ ] Apply `ChrSclAuto` scaling; handle `ChrDspw` (0x40) and
-      `ViewBgChar` (0x3c).
-- [ ] Refine character positions and transitions.
+- [x] Apply `ChrSclAuto` scaling; handle `ViewBgChar` (0x3c) and display the
+      `ChrDspw` (0x40) cut-in sprite in its character slot.
+- [x] Refine character positions and transitions (animated slides/scales).
 - [ ] Optional: save thumbnails and remaining menu art.
 
 ### M4 - Robustness
@@ -248,22 +251,28 @@ Match the reference `load_menu.png` / `save_menu.png` (and the existing
 Reproduce the scripted movement/animation the renderer currently snaps or
 ignores (the original's "movements"), using the ISO opcodes:
 
-- [ ] CG camera movements: the original pans/scans/zooms the camera over CGs;
-      the port shows them static except the op 0x2E crop. Reproduce the
-      scripted camera paths.
-- [ ] Character-sprite movements: the original animates entrances/exits and
-      position/scale paths; the port mostly snaps. Reproduce them.
-- [ ] `ChrPos0Auto` (op 0x38): animate character horizontal moves at the
-      scripted speed instead of teleporting (`ChrPos0` 0x3F stays instant).
-- [ ] `ChrSclAuto` (0x3D), `ChrDspw` (0x40) and `ViewBgChar` (0x3C): original
-      scaling/entrance variants.
-- [ ] `CgMove` (0x10): pan/zoom/slide event CGs exactly as scripted.
-- [ ] `BgUvAuto` / `BgUvSet` / `BgUvSave` (0x31/0x6D/0x37): background UV
-      pans and saved UV states.
-- [ ] Background/CG fades: use the scripted duration/type (0x02/0x03/0x43/0x44)
-      instead of a single generic `fade`.
+- [x] CG camera movements: `op 0x2E` and `BgUvSet` set the source rectangle
+      (x, y, w, h) and `BgUvAuto` animates it (pan/zoom) at the scripted speed.
+      The per-frame animation loops are collapsed into one ATL move.
+- [x] Character-sprite movements: `ChrPos0Auto` slides and `ChrSclAuto`
+      scales the artwork with the scripted frame counts (entrances/exits from
+      off-screen x values included).
+- [x] `ChrPos0Auto` (op 0x38): animated horizontal moves (`ChrPos0` 0x3F stays
+      instant).
+- [x] `ChrSclAuto` (0x3D) and `ViewBgChar` (0x3C): scale animation and the
+      camera + character composition.
+- [ ] `ChrDspw` (0x40): the sprite cut-in is displayed in the matching
+      character slot, but its mode-specific motion/offset is still approximated.
+- [ ] `CgMove` (0x10): the opcode never appears in the decoded scripts; CG
+      camera moves come from `BgUvAuto`/`BgUvSet` instead.
+- [x] `BgUvAuto` / `BgUvSet` / `BgUvSave` (0x31/0x6D/0x37): animated and
+      instant camera rectangles; the saved rectangle is tracked (restore TBD).
+- [x] Background/CG fades: `op 0x43` fades to black over its scripted frame
+      count, `op 0x44` fades back in, and `op 0x02` picks a type-specific
+      dissolve length.
 - [ ] Screen effects: `PlusEffect` (0x15/0x16/0x70), `Yurashi` (0x17), filters
-      (0x34/0x35), `EffectMMM` (0x5A), flashes and shakes.
+      (0x34/0x35), `EffectMMM` (0x5A). `VibMac` (0x50) shakes and the type-1
+      `PlusEffect` flash are implemented; the rest still needs the filter art.
 - [ ] Reproduce the original screen blackout when a character closes their
       eyes: the ISO darkens the whole screen, while the port only crossfades
       the sprite. Find the triggering sprite/effect and reproduce it.

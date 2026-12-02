@@ -17,6 +17,9 @@ init 999 python:
     _game_menu_screen = "custom_pause"
 
 image menu_bg = "assets/images/menu/menu_bg.png"
+# Black overlay used by the scripted FadeOut/FadeIn (op 0x43/0x44) so the
+# scene underneath is preserved while the screen fades to black.
+image fade_overlay = Solid("#000")
 
 style menu_label is text:
     size 26

@@ -58,8 +58,20 @@ def main() -> None:
         for path in args.scenes_dir.glob("*.json"):
             ir = json.loads(path.read_text(encoding="utf-8"))
             for node in ir.get("nodes", []):
-                if node.get("kind") == "command" and node.get("op") in (0x04, 0x05):
-                    used.add(node["operands"][1] & 0xFFFF)
+                if node.get("kind") != "command":
+                    continue
+                op = node.get("op")
+                ops = node.get("operands") or []
+                if op in (0x04, 0x05) and len(ops) > 1:
+                    used.add(ops[1] & 0xFFFF)
+                elif op == 0x40 and len(ops) > 1:
+                    used.add(ops[1] & 0xFFFF)
+                elif op == 0x3C and ops:
+                    # ViewBgChar: low half is the sprite, but bit 15 is a
+                    # "no character" flag rather than an index.
+                    sprite = ops[0] & 0xFFFF
+                    if not (sprite & 0x8000):
+                        used.add(sprite)
         args.ids = sorted(used)
 
     elf = ELF32(args.elf)

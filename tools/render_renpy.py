@@ -129,6 +129,7 @@ def layout_characters(
     char_pos: dict[int, int],
     char_manifest: dict[str, dict] | None,
     char_widths: dict[int, float] | None = None,
+    char_scale: dict[int, float] | None = None,
 ) -> dict[int, tuple[float, float]]:
     """Place the visible characters side by side without overlapping.
 
@@ -147,6 +148,7 @@ def layout_characters(
     widths = {}
     boxes = {}
     base_zoom = {}
+    scales = char_scale or {}
     for cid, sprite in char_state.items():
         info = (char_manifest or {}).get(str(sprite)) or {}
         box = info.get("bbox")
@@ -157,6 +159,8 @@ def layout_characters(
             base_zoom[cid] = min(1.35, max(0.8, CHAR_TARGET_HEIGHT / content_height))
         else:
             base_zoom[cid] = CHAR_SCALE
+        # ChrSclAuto scales the artwork around its base size (512 = 1.0).
+        base_zoom[cid] = min(2.0, max(0.35, base_zoom[cid] * scales.get(cid, 1.0)))
 
     order = sorted(char_state, key=lambda c: (char_pos.get(c, 320), c))
     desired = [float(char_pos.get(c, 320)) for c in order]
@@ -297,8 +301,9 @@ def render(
     name_identity = name_identity or {}
     char_pos: dict[int, int] = {}
     char_state: dict[int, int] = {}
-    char_layout: dict[int, tuple[int, int, int, int]] = {}
+    char_layout: dict[int, tuple[int, float, float, int]] = {}
     char_z: dict[int, int] = {}
+    char_scale: dict[int, float] = {}
     front_char: int | None = None
     last_char_id = -1
     pending_voice: int | None = None
@@ -307,6 +312,14 @@ def render(
     nvl_mode = False
     nvl_page: list[str] = []
     nvl_page_active = False
+    # Camera state for the current background/CG: the source rectangle
+    # (x, y, width, height) that fills the screen.
+    bg_stem: str | None = None
+    bg_rect: tuple[int, int, int, int] = (0, 0, SCREEN_W, SCREEN_H)
+    bg_saved_rect: tuple[int, int, int, int] | None = None
+    last_camera: tuple[str, tuple[int, int, int, int]] | None = None
+    fade_shown = False
+    fade_out_active = False
 
     # Widest sprite each character uses in this scene, so the group does not
     # visibly resize when an expression changes.
@@ -320,23 +333,92 @@ def render(
             cid = node.get("char_id", -1)
             scene_widths[cid] = max(scene_widths.get(cid, 0.0), float(box[2] - box[0]))
 
-    def emit_chars() -> None:
+    def camera_params(rect: tuple[int, int, int, int]) -> tuple[float, float, float, float]:
+        """Map a source rectangle to (xpos, ypos, xzoom, yzoom)."""
+        x, y, w, h = rect
+        w = max(1, w)
+        h = max(1, h)
+        zx = SCREEN_W / w
+        zy = SCREEN_H / h
+        return (-x * zx, -y * zy, zx, zy)
+
+    def emit_camera(rect: tuple[int, int, int, int], duration: float) -> bool:
+        """Animate the current background's source rectangle to ``rect``."""
+        nonlocal last_camera
+        if not bg_stem or rect == bg_rect or last_camera == (bg_stem, rect):
+            return False
+        ox, oy, ozx, ozy = camera_params(bg_rect)
+        nx, ny, nzx, nzy = camera_params(rect)
+        lines.append(f'    show expression "{bg_stem}" as bg:')
+        lines.append(f"        xpos {ox:.1f}")
+        lines.append(f"        ypos {oy:.1f}")
+        lines.append(f"        xzoom {ozx:.4f}")
+        lines.append(f"        yzoom {ozy:.4f}")
+        lines.append(
+            f"        linear {duration:.2f} xpos {nx:.1f} ypos {ny:.1f} "
+            f"xzoom {nzx:.4f} yzoom {nzy:.4f}"
+        )
+        last_camera = (bg_stem, rect)
+        return True
+
+    def background_statement(
+        stem: str,
+        rect: tuple[int, int, int, int],
+        transition: str | None,
+    ) -> None:
+        x, y, w, h = rect
+        if (x, y, w, h) == (0, 0, SCREEN_W, SCREEN_H):
+            stmt = f'    scene expression "{stem}" as bg'
+        else:
+            zx = SCREEN_W / max(1, w)
+            zy = SCREEN_H / max(1, h)
+            stmt = (
+                f'    scene expression Transform(Crop(({x}, {y}, {w}, {h}), "{stem}"), '
+                f"xzoom={zx:.4f}, yzoom={zy:.4f}) as bg"
+            )
+        if transition and not fade_out_active:
+            stmt += f" with {transition}"
+        lines.append(stmt)
+
+    def emit_char(cid: int, sprite: int, left: float, zoom: float, z: int, animate: float | None) -> None:
+        """Show one character, sliding/scaling from its previous layout."""
+        old = char_layout.get(cid)
+        new_key = (sprite, float(left), float(zoom), z)
+        if old is not None and old[0] == sprite:
+            same_pos = abs(old[1] - left) < 0.5 and abs(old[2] - zoom) < 0.001
+            if same_pos:
+                # A zorder-only change must not restart a running move; the new
+                # zorder is applied by the next expression/mouth update.
+                if old[3] != z:
+                    char_layout[cid] = new_key
+                return
+        lines.append(f'    show expression "char_{sprite:04d}_0" as char{cid} zorder {z}:')
+        if animate and old is not None and old[0] == sprite:
+            old_left, old_zoom = old[1], old[2]
+            lines.append(f"        xpos {old_left:.1f}")
+            lines.append(f"        ypos {SCREEN_H - CHAR_FRAME * old_zoom:.1f}")
+            lines.append(f"        zoom {old_zoom:.4f}")
+            lines.append(
+                f"        linear {animate:.3f} xpos {left:.1f} "
+                f"ypos {SCREEN_H - CHAR_FRAME * zoom:.1f} zoom {zoom:.4f}"
+            )
+        else:
+            lines.append(f"        xpos {round(left)}")
+            lines.append(f"        ypos {round(SCREEN_H - CHAR_FRAME * zoom)}")
+            lines.append(f"        zoom {zoom:.4f}")
+        char_layout[cid] = new_key
+
+    def emit_chars(animate: float | None = None) -> None:
         """Show/move the visible characters, never letting them overlap."""
-        layout = layout_characters(char_state, char_pos, char_manifest, scene_widths)
+        layout = layout_characters(
+            char_state, char_pos, char_manifest, scene_widths, char_scale
+        )
         for cid in sorted(char_state):
             if cid not in layout:
                 continue
             sprite = char_state[cid]
             left, zoom = layout[cid]
-            z = char_z.get(cid, 0)
-            key = (sprite, round(left), round(zoom * 1000), z)
-            if char_layout.get(cid) == key:
-                continue
-            lines.append(f'    show expression "char_{sprite:04d}_0" as char{cid} zorder {z}:')
-            lines.append(f"        xpos {round(left)}")
-            lines.append(f"        ypos {round(SCREEN_H - CHAR_FRAME * zoom)}")
-            lines.append(f"        zoom {zoom:.4f}")
-            char_layout[cid] = key
+            emit_char(cid, sprite, left, zoom, char_z.get(cid, 0), animate)
 
     def set_front(cid: int | None) -> None:
         """Raise the speaking character above the others."""
@@ -387,6 +469,51 @@ def render(
         n["label_id"] for n in nodes if n["kind"] == "command" and n["op"] == 0x08
     }
 
+    # The original drives many camera/character moves with a per-frame script
+    # loop: `label: increment var; BgUvAuto; Wait 1; if var != N jump label`.
+    # Replaying that loop in Ren'Py would restart the ATL every frame, so the
+    # whole body is collapsed into one animation of N frames.
+    loop_ops = {0x0A, 0x2F, 0x31, 0x37, 0x38, 0x3B, 0x3D, 0x50}
+    collapsed_loops: dict[int, tuple[int, float]] = {}
+    for idx, node in enumerate(nodes):
+        if node.get("kind") != "command" or node.get("op") != 0x08:
+            continue
+        j = idx + 1
+        while (
+            j < len(nodes)
+            and nodes[j].get("kind") == "command"
+            and nodes[j].get("op") in loop_ops
+        ):
+            j += 1
+        if j >= len(nodes):
+            continue
+        cond = nodes[j]
+        frames = 0
+        for body in nodes[idx + 1 : j]:
+            if body.get("op") in (0x31, 0x3D):
+                frames = max(frames, body.get("frames") or 0)
+            elif body.get("op") == 0x38:
+                frames = max(frames, body.get("speed") or 0)
+        duration = min(6.0, frames / 60.0) if frames else 24 / 60.0
+        value = cond.get("var_value") or 0
+        if (
+            cond.get("kind") == "command"
+            and cond.get("op") == 0x32
+            and cond.get("label_target") == node.get("label_id")
+            and not (value & 0x8000)
+            and (value & 0x7FFF) > 0
+        ):
+            collapsed_loops[idx] = (j, min(6.0, (value & 0x7FFF) / 60.0))
+        elif (
+            cond.get("kind") == "command"
+            and cond.get("op") == 0x30
+            and (cond.get("operands") or [0, 0, 0])[2] == 0xFFFFFFFF
+        ):
+            # IfMmm(..., -1): the script stalls on this command until the
+            # animation finishes, then jumps to its label.
+            collapsed_loops[idx] = (j, duration)
+    active_loop: tuple[int, float] | None = None
+
     def L(label_id: int) -> str:
         return f"{label}_L{label_id}"
 
@@ -395,6 +522,7 @@ def render(
     lines.append(f"# Scene: {scene.get('scene', label)}")
     lines.append(f"label {label}:")
     lines.append("    scene black")
+    lines.append("    hide fade_overlay onlayer overlay")
     lines.append("    $ nvl_active = False")
     lines.append("")
 
@@ -402,6 +530,16 @@ def render(
     i = 0
     while i < len(nodes):
         node = nodes[i]
+
+        if active_loop is not None and i == active_loop[0]:
+            _, duration = active_loop
+            emit_chars(animate=duration)
+            lines.append(f"    pause {duration:.2f}")
+            active_loop = None
+            i += 1
+            continue
+
+        forced = active_loop[1] if active_loop is not None else None
 
         if node["kind"] == "text":
             text = tidy(strip_ps2_markers(node.get("text") or ""))
@@ -430,13 +568,15 @@ def render(
                 flap = speaker if speaker is not None else last_char_id
                 if flap in char_state:
                     sprite = char_state[flap]
-                    layout = layout_characters(char_state, char_pos, char_manifest, scene_widths)
+                    layout = layout_characters(
+                        char_state, char_pos, char_manifest, scene_widths, char_scale
+                    )
                     left, zoom = layout[flap]
                     lines.append(f"    show expression mouth_flap({sprite}, {pending_voice}) as char{flap} zorder {char_z.get(flap, 0)}:")
                     lines.append(f"        xpos {round(left)}")
                     lines.append(f"        ypos {round(SCREEN_H - CHAR_FRAME * zoom)}")
                     lines.append(f"        zoom {zoom:.4f}")
-                    char_layout[flap] = (sprite, round(left), round(zoom * 1000), char_z.get(flap, 0))
+                    char_layout[flap] = (sprite, float(left), float(zoom), char_z.get(flap, 0))
                 pending_voice = None
             pending_identity = None
             if text:
@@ -459,6 +599,8 @@ def render(
         if op == 0x08:  # label definition
             lines.append("")
             lines.append(f"label {L(node['label_id'])}:")
+            if i in collapsed_loops:
+                active_loop = collapsed_loops[i]
             i += 1
             continue
 
@@ -593,10 +735,36 @@ def render(
             i += 1
             continue
 
-        if op in (0x38, 0x3F):  # character position
+        if op == 0x38:  # ChrPos0Auto: slide to the scripted x over N frames
+            cid = node["char_id"]
+            frames = node.get("speed") or 0
+            duration = forced if forced is not None else (
+                min(4.0, frames / 60.0) if frames > 0 else None
+            )
+            char_pos[cid] = node["x_center"]
+            if cid in char_state and forced is None:
+                emit_chars(animate=duration)
+            i += 1
+            continue
+
+        if op == 0x3F:  # ChrPos0: instant position
             char_pos[node["char_id"]] = node["x_center"]
             if node["char_id"] in char_state:
                 emit_chars()
+            i += 1
+            continue
+
+        if op == 0x3D:  # ChrSclAuto: animate the artwork scale
+            cid = node["char_id"]
+            frames = node.get("frames") or 0
+            if node.get("indirect"):
+                frames = 24
+            duration = forced if forced is not None else (
+                min(4.0, frames / 60.0) if frames > 0 else None
+            )
+            char_scale[cid] = min(2.0, max(0.35, float(node.get("scale") or 1.0)))
+            if cid in char_state and forced is None:
+                emit_chars(animate=duration)
             i += 1
             continue
 
@@ -628,18 +796,154 @@ def render(
             i += 1
             continue
 
-        if op == 0x40:
-            lines.append(f"    # ChrDspw sprite {node.get('sprite')}")
+        if op == 0x40:  # ChrDspw: sprite cut-in / alternate character display
+            sprite = node.get("sprite")
+            if sprite is not None and str(sprite) in char_available:
+                identity = sprite_identity.get(sprite)
+                cid = node.get("char_id", 0)
+                if identity is not None:
+                    matching = [
+                        c for c, shown in char_state.items()
+                        if sprite_identity.get(shown) == identity
+                        or slot_identity(c) == identity
+                    ]
+                    if matching:
+                        cid = matching[0]
+                if char_state.get(cid) != sprite:
+                    char_state[cid] = sprite
+                    note_sprite(cid, sprite)
+                    emit_chars()
+            else:
+                lines.append(f"    # ChrDspw sprite {sprite} not extracted")
+            i += 1
+            continue
+
+        if op == 0x50:  # VibMac: screen shake
+            strength = node.get("strength") or 0
+            if strength:
+                lines.append("    with vpunch" if strength >= 2 else "    with hpunch")
+            i += 1
+            continue
+
+        if op == 0x15 and forced is None:  # PlusEffect: screen flash
+            ops = node.get("operands") or []
+            if ops and (ops[0] & 0xFF) == 1:
+                lines.append("    with flash")
+            i += 1
+            continue
+
+        if op == 0x43:  # FadeOut: fade the scene to black
+            frames = node.get("frames") or 0
+            duration = min(6.0, max(0.05, frames / 60.0 if frames else 0.3))
+            if not fade_shown:
+                lines.append("    show fade_overlay onlayer overlay:")
+                lines.append("        alpha 0.0")
+                lines.append(f"        linear {duration:.2f} alpha 1.0")
+            else:
+                lines.append("    show fade_overlay onlayer overlay:")
+                lines.append("        alpha 1.0")
+            lines.append(f"    pause {duration:.2f}")
+            fade_shown = True
+            fade_out_active = True
+            i += 1
+            continue
+
+        if op == 0x44:  # FadeIn: reveal the scene through the black overlay
+            frames = node.get("frames") or 0
+            duration = min(6.0, max(0.05, frames / 60.0 if frames else 0.3))
+            if not fade_shown:
+                lines.append("    show fade_overlay onlayer overlay:")
+                lines.append("        alpha 1.0")
+            lines.append(f"    hide fade_overlay onlayer overlay with Dissolve({duration:.2f})")
+            fade_shown = False
+            fade_out_active = False
+            i += 1
+            continue
+
+        if op == 0x31:  # BgUvAuto: animate the CG/background camera
+            uv0 = node.get("bg_uv0") or [0, 0]
+            uv1 = node.get("bg_uv1") or [SCREEN_W, SCREEN_H]
+            rect = (uv0[0], uv0[1], max(1, uv1[0]), max(1, uv1[1]))
+            frames = node.get("frames") or 0
+            if node.get("indirect"):
+                frames = 24
+            duration = forced if forced is not None else (
+                min(4.0, max(0.05, frames / 60.0)) if frames else 0.4
+            )
+            moved = emit_camera(rect, duration)
+            if moved and forced is None:
+                nxt = nodes[i + 1] if i + 1 < len(nodes) else None
+                paced = (
+                    nxt is not None
+                    and nxt.get("kind") == "command"
+                    and nxt.get("op") in (0x2F, 0x3B)
+                )
+                if not paced:
+                    lines.append(f"    pause {duration:.2f}")
+            bg_rect = rect
+            i += 1
+            continue
+
+        if op == 0x6D:  # BgUvSet: jump the camera to a rectangle
+            vals = node.get("bg_rect") or [0, 0, SCREEN_W, SCREEN_H]
+            rect = (vals[0], vals[1], max(1, vals[2]), max(1, vals[3]))
+            bg_rect = rect
+            last_camera = None
+            if bg_stem:
+                if rect == (0, 0, SCREEN_W, SCREEN_H):
+                    lines.append(f'    show expression "{bg_stem}" as bg')
+                else:
+                    x, y, w, h = rect
+                    zx = SCREEN_W / w
+                    zy = SCREEN_H / h
+                    lines.append(
+                        f'    show expression Transform(Crop(({x}, {y}, {w}, {h}), "{bg_stem}"), '
+                        f"xzoom={zx:.4f}, yzoom={zy:.4f}) as bg"
+                    )
+            i += 1
+            continue
+
+        if op == 0x37:  # BgUvSave
+            bg_saved_rect = bg_rect
+            i += 1
+            continue
+
+        if op == 0x3C:  # ViewBgChar: move the camera and show a character
+            uv0 = node.get("bg_uv0") or [0, 0]
+            uv1 = node.get("bg_uv1") or [SCREEN_W, SCREEN_H]
+            rect = (uv0[0], uv0[1], max(1, uv1[0]), max(1, uv1[1]))
+            frames = node.get("frames") or 0
+            duration = forced if forced is not None else (
+                min(4.0, max(0.05, frames / 60.0)) if frames else 0.4
+            )
+            emit_camera(rect, duration)
+            bg_rect = rect
+            cid = node.get("char_id", -1)
+            sprite = node.get("sprite")
+            if (
+                sprite is not None
+                and not (sprite & 0x8000)
+                and str(sprite) in char_available
+            ):
+                char_state[cid] = sprite
+                note_sprite(cid, sprite)
+                emit_chars(animate=duration)
+            elif sprite is not None and not (sprite & 0x8000):
+                lines.append(f"    # view sprite {sprite} not extracted")
             i += 1
             continue
 
         bg_id = node.get("bg_id")
         if bg_id is not None:
             entry = manifest.get(str(bg_id))
+            rect = (0, 0, SCREEN_W, SCREEN_H)
             if bg_id == 0:
                 # CG id 0 means "no CG"; showing cg_000 (the logo on white)
                 # would be wrong.
-                lines.append("    scene black with fade")
+                lines.append("    scene black" if fade_out_active else "    scene black with fade")
+                bg_stem = None
+                bg_rect = rect
+                last_camera = None
             elif entry:
                 stem = Path(entry["file"]).stem
                 uv0 = node.get("uv0")
@@ -649,18 +953,27 @@ def render(
                     and uv0 and uv1
                     and len(uv0) == 2 and len(uv1) == 2
                     and uv1[0] > 0 and uv1[1] > 0
-                    and tuple(uv1) != (640, 480)
                 ):
-                    # The script crops a sub-rectangle of the CG and stretches
-                    # it to the screen: this is the CG zoom.
-                    x, y = uv0
-                    w, h = uv1
-                    zoom = 640.0 / w
-                    lines.append(
-                        f'    scene expression Transform(Crop(({x}, {y}, {w}, {h}), "{stem}"), zoom={zoom:.4f}) with fade'
-                    )
-                else:
-                    lines.append(f"    scene {stem} with fade")
+                    # op 0x2E carries the source rectangle (x, y, w, h) that
+                    # fills the screen: the scripted camera zoom.
+                    rect = (uv0[0], uv0[1], uv1[0], uv1[1])
+                transition = "fade"
+                if node.get("op") == 0x02:
+                    fade_type = node.get("fade") or 0
+                    seconds = {
+                        0: 0.3,
+                        1: 0.4,
+                        2: 0.5,
+                        3: 0.6,
+                        4: 0.7,
+                        9: 1.2,
+                        0x90001: 1.0,
+                    }.get(fade_type, 0.5)
+                    transition = f"Dissolve({seconds:.2f})"
+                background_statement(stem, rect, transition)
+                bg_stem = stem
+                bg_rect = rect
+                last_camera = None
             else:
                 lines.append(f"    # background cg {bg_id} not extracted")
             # The engine frees the character images on every background/CG
@@ -695,7 +1008,13 @@ def render(
                 lines.append("    stop music fadeout 0.5")
                 current_bgm = None
         elif op == 0x3B and node.get("wait_frames"):
-            lines.append(f"    pause {node['wait_frames'] / 60.0:.2f}")
+            if forced is None:
+                lines.append(f"    pause {node['wait_frames'] / 60.0:.2f}")
+        elif op == 0x2F and node.get("operands") and forced is None:
+            # MmmWait: wait N frames while animations keep running.
+            frames = node["operands"][0]
+            if frames:
+                lines.append(f"    pause {min(2.0, frames / 60.0):.2f}")
         elif op == 0x06:
             target = node.get("target_label")
             if target:

@@ -141,9 +141,10 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
 All eight programmes (O0..O7) decode and render end to end.
 - **Coverage:** 8 programmes × 18 blocks → **114 scenes**, **31,621 dialogue
   blocks**, **58 menus**. Lint clean (13 screens) at `game/script` ≈ 3.4 MB.
-- **Sprites:** **507** sprite indices / **1,014** frames (`char_NNNN_0/1.png`,
+- **Sprites:** **827** sprite indices / **1,654** frames (`char_NNNN_0/1.png`,
   512×512) resolved via `stand_brc` → `A018` (body) and `LOC_KUTI_R00` → `A01A`
-  (mouth), composited per sprite with a computed mouth offset.
+  (mouth), composited per sprite with a computed mouth offset. The set now also
+  includes the sprites referenced by `ChrDspw` (0x40) and `ViewBgChar` (0x3C).
 - **Audio:** **3,179** voices at 44.1 kHz (`assets/voice/vNNNNN.ogg`) and **30**
   BGM tracks rendered from the IECS/CSL data. Backgrounds: **342** CGs.
 - **Layout verification:** 15,884 single-sprite frames and 3,794 two-sprite
@@ -187,6 +188,19 @@ All eight programmes (O0..O7) decode and render end to end.
   keeps the NVL screen visible and avoids the whole-screen blink. The last
   paragraph waits for a click. A per-paragraph fade without the blink is still
   a polish item.
+- **Motion fidelity (2026-12-02):** `op 0x31 BgUvAuto` animates the background
+  source rectangle (x, y, w, h) with ATL moves, `op 0x6D BgUvSet` jumps it and
+  `op 0x37 BgUvSave` records it; `op 0x2E` sets the initial camera crop.
+  `op 0x38 ChrPos0Auto` slides characters and `op 0x3D ChrSclAuto` animates
+  their scale (512 = 1.0) using the scripted frame counts. The per-frame
+  `label ... Wait 1 ... Jnequ/IfMmm` loops are collapsed into one animation so
+  the ATL is not restarted every frame. `op 0x43/0x44` fade through a black
+  overlay (`fade_overlay` on the overlay layer) with the scripted frame
+  counts, `op 0x02` chooses a type-specific dissolve, `op 0x50` shakes with
+  `hpunch`/`vpunch`, and the type-1 `op 0x15` plays `flash`. `op 0x3C`
+  ViewBgChar moves the camera and shows its sprite; `op 0x40` ChrDspw shows
+  its cut-in sprite in the matching character slot (mode-specific motion is
+  still approximate).
 - **Playtest fixes (2026-12-01):** ADV text uses a fixed 584x139 box at (28,308)
   with the speaker inline and quoted (`Hitoe: "..."`), and pages at 200 chars on
   word boundaries. Sprites are scaled per character so the visible artwork is
