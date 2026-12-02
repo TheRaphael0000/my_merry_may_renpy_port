@@ -349,7 +349,7 @@ def render(
             return False
         ox, oy, ozx, ozy = camera_params(bg_rect)
         nx, ny, nzx, nzy = camera_params(rect)
-        lines.append(f'    show expression "{bg_stem}" as bg:')
+        lines.append(f"    show {bg_stem} as bg:")
         lines.append(f"        xpos {ox:.1f}")
         lines.append(f"        ypos {oy:.1f}")
         lines.append(f"        xzoom {ozx:.4f}")
@@ -368,7 +368,7 @@ def render(
     ) -> None:
         x, y, w, h = rect
         if (x, y, w, h) == (0, 0, SCREEN_W, SCREEN_H):
-            stmt = f'    scene expression "{stem}" as bg'
+            stmt = f"    scene {stem} as bg"
         else:
             zx = SCREEN_W / max(1, w)
             zy = SCREEN_H / max(1, h)
@@ -891,7 +891,7 @@ def render(
             last_camera = None
             if bg_stem:
                 if rect == (0, 0, SCREEN_W, SCREEN_H):
-                    lines.append(f'    show expression "{bg_stem}" as bg')
+                    lines.append(f"    show {bg_stem} as bg")
                 else:
                     x, y, w, h = rect
                     zx = SCREEN_W / w
