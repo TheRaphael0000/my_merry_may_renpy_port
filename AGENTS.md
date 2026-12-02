@@ -178,11 +178,16 @@ All eight programmes (O0..O7) decode and render end to end.
   scene shows below it.
 - **ADV click-to-continue cursor (2026-12-02):** every ADV `Character` is
   defined with `ctc=adv_cursor_ctc, ctc_position="nestled-close"`
-  (`tools/render_renpy.CHARACTER_CTC`), which draws the A000\A001 diamond
-  immediately after the final character of a finished line. `screens.rpy` bobs
-  it 2x3 px with ATL and swaps the art for the four textbox colours; `build.py`
-  writes `assets/images/menu/adv_cursor_<color>.png` (the choice gem at 18x13
-  plus a 3 px gap). NVL narration (`nvl_narrator`, kind `nvl`) has no cursor.
+  (`tools/render_renpy.CHARACTER_CTC`), which draws the cursor immediately after
+  the final character of a finished line. The cursor is the A000\A001 diamond
+  animated through its three rotation frames (0.15 s each) inside a fixed cell
+  (34x24 for the text and the NVL corner, 22x16 for the choice list) while
+  bobbing 2x3 px; `build.py` writes
+  `assets/images/menu/adv_cursor_<color>_<frame>.png` and
+  `choice_cursor_<color>_<frame>.png`, tinted per textbox colour. The same
+  displayable is the NVL bottom-right marker and sits on both sides of the
+  focused choice answer. NVL narration itself (`nvl_narrator`, kind `nvl`) has
+  no inline ctc.
 - **Pause menu (2026-12-01):** shown over the live scene (no backdrop), centred,
   in the same generated message-window frame as the dialogue box, sized like the
   original (220 px wide, bottom y=290) with a tight 16 px button list. Buttons:

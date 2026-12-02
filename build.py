@@ -201,8 +201,15 @@ def write_textbox_frames(out_dir: Path) -> None:
 
 
 # The selection marker used by the choice list lives in the UI sprite sheet
-# A000\A001.  This box is the middle star/diamond of that sheet.
+# A000\A001.  The sheet holds three frames of one diamond rotating: a flat one,
+# a tilted one and an upright one.  They are the game's cursor animation.
 GEM_BOX = (63, 10, 94, 31)
+GEM_FRAMES = (GEM_BOX, (67, 38, 93, 59), (76, 64, 93, 87))
+
+# Cursor cells: the message-window cursor is drawn inline after the last
+# character of a line, the choice cursor sits at the left of the focused answer.
+ADV_CURSOR_CELL = (34, 24)
+CHOICE_CURSOR_CELL = (22, 16)
 
 # The long horizontal flash at the bottom of the same sheet, used to highlight
 # the focused item in menus.
@@ -280,7 +287,14 @@ def write_choice_frames(iso_path: Path, out_dir: Path) -> None:
 
 
 def write_choice_gems(iso_path: Path, out_dir: Path) -> None:
-    """Crop the choice marker from A000\\A001 and tint it per window colour."""
+    """Crop the A000\\A001 cursor frames and tint them per window colour.
+
+    The sheet holds three frames of the same diamond rotating (a flat leaf, a
+    tilted one and an upright one) -- the game's selection/wait cursor.  They
+    are written as the static choice gem plus two animated cursor strips: one
+    native-size cell for the message window (inline after the last character)
+    and one small cell for the choice list.
+    """
     import colorsys
 
     from PIL import Image
@@ -293,29 +307,47 @@ def write_choice_gems(iso_path: Path, out_dir: Path) -> None:
             return
         blob = iso.read_file(entry)
     sheet = decode_entry(blob)[0].convert("RGBA")
-    gem = sheet.crop(GEM_BOX)
-    alpha = gem.getchannel("A")
 
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, (r, g, b) in TEXTBOX_PALETTE.items():
         hue, sat, _value = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
-        h, s, v = gem.convert("RGB").convert("HSV").split()
-        h = Image.new("L", gem.size, round(hue * 255))
-        # The marker is already saturated; push it towards the accent colour
-        # without touching the white sparkle (low saturation).
-        s = s.point(lambda x: min(255, round(x * min(1.0, sat * 2.2))))
-        tinted = Image.merge("HSV", (h, s, v)).convert("RGBA")
-        tinted.putalpha(alpha)
-        tinted.save(out_dir / f"choice_gem_{name}.png")
-        # The ADV "click to continue" cursor is the same diamond, drawn inline
-        # after the last character of a finished line.  Bake it at the size the
-        # dialogue uses so the inline image does not change the line height, and
-        # leave a small transparent gap so it does not touch the last glyph.
-        cursor = Image.new("RGBA", (21, 13), (0, 0, 0, 0))
-        cursor.alpha_composite(
-            tinted.resize((18, 13), Image.LANCZOS), (3, 0)
-        )
-        cursor.save(out_dir / f"adv_cursor_{name}.png")
+        frames: list[Image.Image] = []
+        for box in GEM_FRAMES:
+            gem = sheet.crop(box)
+            h, s, v = gem.convert("RGB").convert("HSV").split()
+            h = Image.new("L", gem.size, round(hue * 255))
+            # The marker is already saturated; push it towards the accent colour
+            # without touching the white sparkle (low saturation).
+            s = s.point(lambda x: min(255, round(x * min(1.0, sat * 2.2))))
+            tinted = Image.merge("HSV", (h, s, v)).convert("RGBA")
+            tinted.putalpha(gem.getchannel("A"))
+            frames.append(tinted)
+
+        frames[0].save(out_dir / f"choice_gem_{name}.png")
+
+        # All frames share a cell, so an inline image keeps the text layout
+        # steady while the diamond spins.
+        for stem, cell_size, gap in (
+            ("adv_cursor", ADV_CURSOR_CELL, 3),
+            ("choice_cursor", CHOICE_CURSOR_CELL, 0),
+        ):
+            for index, frame in enumerate(frames):
+                cell = Image.new("RGBA", cell_size, (0, 0, 0, 0))
+                max_w = cell_size[0] - gap
+                max_h = cell_size[1]
+                if frame.width > max_w or frame.height > max_h:
+                    ratio = min(max_w / frame.width, max_h / frame.height)
+                    frame = frame.resize(
+                        (max(1, round(frame.width * ratio)),
+                         max(1, round(frame.height * ratio))),
+                        Image.LANCZOS,
+                    )
+                cell.alpha_composite(
+                    frame,
+                    (gap + (max_w - frame.width) // 2,
+                     (max_h - frame.height) // 2),
+                )
+                cell.save(out_dir / f"{stem}_{name}_{index}.png")
     print(f"choice gems -> {out_dir}")
 
     # The horizontal selection flash used behind the focused menu item.  Soften

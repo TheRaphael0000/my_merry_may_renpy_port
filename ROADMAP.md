@@ -178,11 +178,12 @@ except the title screen, pause shell and load/save layout in M5/M8.
       pages on word boundaries).
 - [x] Put the speaker's name on the first line, inline and quoted:
       `Hitoe: "First off, ..."`.
-- [x] Add the original bouncing end-of-line cursor: every ADV character uses
-      `ctc=adv_cursor_ctc, ctc_position="nestled-close"`, so the A000\A001
-      diamond appears immediately after the last character of a finished line
-      and bobs 2x3 px; the art is baked per window colour by `build.py` and NVL
-      narration is untouched.
+- [x] Add the original bouncing click-to-continue cursor: every ADV character
+      uses `ctc=adv_cursor_ctc, ctc_position="nestled-close"`, so the A000\A001
+      diamond appears immediately after the last character of a finished line,
+      spinning through its three frames and bobbing 2x3 px. The same displayable
+      is the NVL bottom-right marker and sits on both sides of the focused choice
+      answer; the art is baked per window colour by `build.py`.
 - [x] Match the reference textbox position/padding (18, 12).
 
 #### NVL narration

@@ -35,13 +35,28 @@ init -1:
         ease 0.30 xoffset 0 yoffset 0
         repeat
 
+    transform cursor_flipped:
+        xzoom -1
+
 init -1 python:
-    adv_cursor_ctc = ConditionSwitch(
-        "persistent.textbox_color == 'green'", At("assets/images/menu/adv_cursor_green.png", adv_cursor_bob),
-        "persistent.textbox_color == 'red'", At("assets/images/menu/adv_cursor_red.png", adv_cursor_bob),
-        "persistent.textbox_color == 'black'", At("assets/images/menu/adv_cursor_black.png", adv_cursor_bob),
-        True, At("assets/images/menu/adv_cursor_blue.png", adv_cursor_bob),
-    )
+    def _cursor_animation(stem, colour):
+        base = "assets/images/menu/%s_%s_" % (stem, colour)
+        return Animation(
+            base + "0.png", 0.15,
+            base + "1.png", 0.15,
+            base + "2.png", 0.15,
+        )
+
+    def _cursor_displayable(stem):
+        return ConditionSwitch(
+            "persistent.textbox_color == 'green'", At(_cursor_animation(stem, "green"), adv_cursor_bob),
+            "persistent.textbox_color == 'red'", At(_cursor_animation(stem, "red"), adv_cursor_bob),
+            "persistent.textbox_color == 'black'", At(_cursor_animation(stem, "black"), adv_cursor_bob),
+            True, At(_cursor_animation(stem, "blue"), adv_cursor_bob),
+        )
+
+    adv_cursor_ctc = _cursor_displayable("adv_cursor")
+    choice_cursor = _cursor_displayable("choice_cursor")
 
 style menu_label is text:
     size 26
@@ -146,12 +161,6 @@ init python:
             Frame("assets/images/menu/choice_frame_%s.png" % wanted, 12, 12),
             alpha=alpha,
         )
-
-    def choice_gem():
-        wanted = (persistent.textbox_color or "blue").lower()
-        if not any(label.lower() == wanted for label, _ in TEXTBOX_COLORS):
-            wanted = "blue"
-        return "assets/images/menu/choice_gem_%s.png" % wanted
 
     def mark_cg_seen(cg_id):
         seen = persistent.seen_cgs
@@ -591,18 +600,18 @@ screen choice(items):
                     hbox:
                         spacing 4
                         if focused == index:
-                            add choice_gem() xysize (14, 10) yalign 0.5
+                            add choice_cursor yalign 0.5
                         else:
-                            null width 14
+                            null width 22
                         text i.caption:
                             style "choice_button_text"
                             color ("#ffffff" if focused == index else "#c8cce0")
                             text_align 0.5
                             yalign 0.5
                         if focused == index:
-                            add choice_gem() xysize (14, 10) yalign 0.5
+                            add choice_cursor at cursor_flipped yalign 0.5
                         else:
-                            null width 14
+                            null width 22
 
 
 transform menu_pattern_scroll:
@@ -728,8 +737,7 @@ screen nvl(dialogue, items=None):
                         color "#f2f2f2"
                         outlines [(2, "#00000099", 0, 2)]
         # Advance marker (the original shows a small icon bottom-right).
-        add "assets/images/menu/choice_gem_blue.png":
-            xysize (18, 13)
+        add adv_cursor_ctc:
             xalign 0.97
             yalign 0.94
         if items:
