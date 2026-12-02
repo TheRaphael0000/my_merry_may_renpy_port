@@ -858,17 +858,22 @@ def render(
                     rect = (uv0[0], uv0[1], uv1[0], uv1[1])
                 transition = "Dissolve(0.50)"
                 if node.get("op") == 0x02:
-                    fade_type = node.get("fade") or 0
-                    seconds = {
-                        0: 0.45,
-                        1: 0.45,
-                        2: 0.50,
-                        3: 0.55,
-                        4: 0.60,
-                        9: 0.45,
-                        0x90001: 0.45,
-                    }.get(fade_type, 0.50)
-                    transition = f"Dissolve({seconds:.2f})"
+                    if node.get("mode") == 1:
+                        # Op 0x02 mode 1 asks for a fade through black rather
+                        # than a crossfade.
+                        transition = "fade"
+                    else:
+                        fade_type = node.get("fade") or 0
+                        seconds = {
+                            0: 0.45,
+                            1: 0.45,
+                            2: 0.50,
+                            3: 0.55,
+                            4: 0.60,
+                            9: 0.45,
+                            0x90001: 0.45,
+                        }.get(fade_type, 0.50)
+                        transition = f"Dissolve({seconds:.2f})"
                 background_statement(stem, rect, transition)
                 bg_stem = stem
                 bg_rect = rect
