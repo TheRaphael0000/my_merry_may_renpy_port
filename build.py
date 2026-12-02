@@ -279,6 +279,37 @@ def write_choice_frames(iso_path: Path, out_dir: Path) -> None:
     print(f"choice frames -> {out_dir}")
 
 
+def write_save_menu_assets(iso_path: Path, out_dir: Path) -> None:
+    """Crop the save/load menu pieces out of the pink A000\\A00C sheet."""
+    from PIL import Image
+
+    with ISO9660(iso_path) as iso:
+        entries = {e.path.upper(): e for e in iso.list_files()}
+        entry = entries.get("A000\\A00C.")
+        if entry is None:
+            print("save menu A000\\A00C. not found; skipping")
+            return
+        blob = iso.read_file(entry)
+    sheet = decode_entry(blob)[0].convert("RGBA")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    crops = {
+        "save_pattern.png": (0, 0, 150, 200),
+        "save_title_save.png": (0, 128, 148, 149),
+        "save_title_load.png": (0, 150, 148, 171),
+        "save_title_quick.png": (0, 172, 148, 193),
+        "save_thumb.png": (130, 0, 192, 50),
+        "save_glow.png": (8, 194, 244, 226),
+        "save_label_file.png": (146, 128, 260, 146),
+        "save_label_play.png": (146, 146, 260, 166),
+        "save_label_date.png": (146, 166, 260, 184),
+        "save_shortcut.png": (4, 226, 148, 252),
+    }
+    for name, box in crops.items():
+        sheet.crop(box).save(out_dir / name)
+    print(f"save menu assets -> {out_dir}")
+
+
 def write_choice_gems(iso_path: Path, out_dir: Path) -> None:
     """Crop the choice marker from A000\\A001 and tint it per window colour."""
     import colorsys
@@ -536,6 +567,7 @@ def main() -> None:
     extract_title_logo(iso, game / "assets" / "images" / "title" / "title_logo.png")
     extract_title_movies(iso, game / "assets" / "video")
     write_textbox_frames(game / "assets" / "images" / "menu")
+    write_save_menu_assets(iso, game / "assets" / "images" / "menu")
     write_choice_frames(iso, game / "assets" / "images" / "menu")
     write_choice_gems(iso, game / "assets" / "images" / "menu")
     write_file_menu_patterns(game / "assets" / "images" / "menu")
