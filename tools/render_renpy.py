@@ -888,6 +888,15 @@ def render(
             char_state.clear()
             char_layout.clear()
             char_z.clear()
+            char_scale.clear()
+            char_y.clear()
+            # Characters are re-shown by a later CharDisp command.  A stored
+            # position that was only used to slide someone off-screen must not
+            # be reused when they come back; the engine starts them at the
+            # default position again.
+            for cid in list(char_pos):
+                if char_pos[cid] < -128 or char_pos[cid] > SCREEN_W + 128:
+                    char_pos.pop(cid, None)
             front_char = None
             last_char_id = -1
             if bg_id:
