@@ -429,7 +429,7 @@ def render(
         if active_loop is not None and i == active_loop[0]:
             _, duration = active_loop
             emit_chars(animate=duration)
-            lines.append(f"    pause {duration:.2f}")
+            lines.append(f"    $ renpy.pause({duration:.2f}, hard=True)")
             active_loop = None
             i += 1
             continue
@@ -741,7 +741,7 @@ def render(
             else:
                 lines.append("    show fade_overlay onlayer overlay:")
                 lines.append("        alpha 1.0")
-            lines.append(f"    pause {duration:.2f}")
+            lines.append(f"    $ renpy.pause({duration:.2f}, hard=True)")
             fade_shown = True
             fade_out_active = True
             i += 1
@@ -778,7 +778,7 @@ def render(
                     and nxt.get("op") in (0x2F, 0x3B)
                 )
                 if not paced:
-                    lines.append(f"    pause {duration:.2f}")
+                    lines.append(f"    $ renpy.pause({duration:.2f}, hard=True)")
             bg_rect = rect
             i += 1
             continue
