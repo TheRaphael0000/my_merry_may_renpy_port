@@ -53,6 +53,10 @@ python start.py
 python start.py --lint
 ```
 
+On Windows, `start.py` centres the game window on the first non-primary monitor
+and ignores Ren'Py's saved window position, so it opens on the second screen
+every time. `build.py --run` uses the same launcher.
+
 `build.py` defaults to programmes `0,1` (`O0` opening + `O1` story); use
 `--programs 0,1,2` to build more, `--skip-voices` to omit voices, and
 `--reuse-assets` to skip re-extraction on iterative builds. The individual

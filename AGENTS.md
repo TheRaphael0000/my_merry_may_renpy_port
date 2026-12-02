@@ -41,7 +41,11 @@ reflect the hack's modifications; do not assume stock KID behavior.
 - Working dir: this repository (the session's current directory).
 - Rebuild + verify loop (no ISO re-extraction needed):
   `python build.py --iso MyMerryMay_EN.iso --reuse-assets --programs 0-7`, then
-  `python start.py --lint` (expect `58 menus, 1,357 images, 13 screens`).
+  `python start.py --lint` (expect `58 menus, 1,998 images, 18 screens`).
+- `python start.py` launches the game on Windows and centres its window on the
+  first non-primary monitor (the work area, not the primary display); Ren'Py's
+  saved window position is ignored so it lands there every run. `build.py
+  --run` uses the same launcher.
 - Distribution build (needs the full SDK with its `launcher` project):
   `python build.py --iso MyMerryMay_EN.iso --reuse-assets --build` writes
   platform packages to `dist/`; `--build-package pc` selects one package and
