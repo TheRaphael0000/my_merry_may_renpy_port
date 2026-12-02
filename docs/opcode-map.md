@@ -282,11 +282,14 @@ Positions are separate commands:
 * `op 0x38` (`ChrPos0Auto`) `[x_fixed, speed, char_id]` -- `x` is 16.16 fixed
   point, high 16 bits are the screen-centre x in pixels (320 = centre);
 * `op 0x3f` (`ChrPos0`) `[char_id, x]` -- instant position;
-* `op 0x3d` (`ChrSclAuto`) `[char_id, scale, speed]` -- scale is 8.8 fixed point
-  (`0x01000100` = 1.0).
+* `op 0x3d` (`ChrSclAuto`) `[char_id, scale, speed]` -- the high half of
+  `scale` is a 1/512 factor (`0x200` = 1.0), the low half is a pivot offset and
+  the frame count is in operand 2.
 
-The engine draws the 512x512 body at `(x_center - 256, 0)`; the mouth patch is
-part of the body image, so the port composites it directly.
+The engine draws the 512x512 body with its bottom-centre at
+`(x_center, 480)` (`setObjXY(object, x, 480)`), i.e. the frame left/top is
+`(x - 256*scale, 480 - 512*scale)`. The mouth patch is part of the body image,
+so the port composites it directly.
 
 ## Motion opcodes (verified 2026-12-02)
 
