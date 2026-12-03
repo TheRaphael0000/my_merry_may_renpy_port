@@ -354,7 +354,7 @@ init python:
                 display = ctypes.create_unicode_buffer(1024)
                 browse = BROWSEINFOW()
                 browse.hwndOwner = user32.GetActiveWindow()
-                browse.pszDisplayName = display
+                browse.pszDisplayName = ctypes.cast(display, wintypes.LPWSTR)
                 browse.lpszTitle = "Select the My Merry May soundtrack folder"
                 browse.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE
                 browse.lpfn = ctypes.cast(callback, ctypes.c_void_p)
@@ -363,7 +363,7 @@ init python:
                     return ""
                 try:
                     path = ctypes.create_unicode_buffer(32768)
-                    if shell32.SHGetPathFromIDListW(pidl, path):
+                    if shell32.SHGetPathFromIDListW(pidl, ctypes.cast(path, wintypes.LPWSTR)):
                         return path.value
                     return ""
                 finally:
@@ -371,7 +371,13 @@ init python:
             finally:
                 if hr in (0, 1):
                     ole32.CoUninitialize()
-        except Exception:
+        except Exception as exc:
+            # Keep a note next to the game so a failing shell call is visible.
+            try:
+                with open(os.path.join(config.basedir, "cd_picker_error.txt"), "w", encoding="utf-8") as handle:
+                    handle.write(repr(exc))
+            except Exception:
+                pass
             return False
 
     def mmm_choose_folder():
