@@ -610,12 +610,21 @@ style music_row_button is menu_button:
     padding (8, 3)
     background None
     hover_background Solid("#f0a0c833")
+    hover_sound None
+    activate_sound None
 
 style music_source_button is menu_button:
     xsize 96
     padding (6, 3)
     background None
     hover_background Solid("#f0a0c833")
+    hover_sound None
+    activate_sound None
+
+# The gallery is for listening: no menu SE at all inside it.
+style music_plain_button is menu_button:
+    hover_sound None
+    activate_sound None
 
 
 transform title_blink:
@@ -849,7 +858,7 @@ screen cg_view(cg_id):
 
 screen music_room():
     modal True
-    key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("music_room")]
+    key "game_menu" action Hide("music_room")
     add ("cg_340_00" if persistent.game_cleared else "cg_339_00")
     frame:
         background "#000000cc"
@@ -890,8 +899,8 @@ screen music_room():
                                 text BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) size 16 color "#ffffff" hover_color "#f0a0c8" yalign 0.5
             hbox:
                 spacing 12
-                textbutton "Stop" action Stop("music") style "menu_button"
-                textbutton "Back" action Hide("music_room") style "menu_button" activate_sound "assets/se/menu_close.ogg"
+                textbutton "Stop" action Stop("music") style "music_plain_button"
+                textbutton "Back" action Hide("music_room") style "music_plain_button"
 
 
 screen preferences():
