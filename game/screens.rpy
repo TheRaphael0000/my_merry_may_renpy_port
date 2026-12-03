@@ -288,6 +288,101 @@ init python:
         home = os.path.expanduser("~")
         return home if os.path.isdir(home) else "."
 
+    def mmm_pick_folder():
+        """Native Windows folder picker.
+
+        Returns the chosen path, "" when cancelled, or False when the platform
+        has no native dialog (the caller then opens the built-in browser).
+        """
+        if os.name != "nt":
+            return False
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            BIF_RETURNONLYFSDIRS = 0x00000001
+            BIF_NEWDIALOGSTYLE = 0x00000040
+            BFFM_INITIALIZED = 1
+            BFFM_SETSELECTIONW = 0x0467  # WM_USER + 103
+
+            shell32 = ctypes.windll.shell32
+            user32 = ctypes.windll.user32
+            ole32 = ctypes.windll.ole32
+
+            class BROWSEINFOW(ctypes.Structure):
+                _fields_ = [
+                    ("hwndOwner", wintypes.HWND),
+                    ("pidlRoot", ctypes.c_void_p),
+                    ("pszDisplayName", wintypes.LPWSTR),
+                    ("lpszTitle", wintypes.LPCWSTR),
+                    ("ulFlags", ctypes.c_uint),
+                    ("lpfn", ctypes.c_void_p),
+                    ("lParam", wintypes.LPARAM),
+                    ("iImage", ctypes.c_int),
+                ]
+
+            shell32.SHBrowseForFolderW.argtypes = [ctypes.POINTER(BROWSEINFOW)]
+            shell32.SHBrowseForFolderW.restype = ctypes.c_void_p
+            shell32.SHGetPathFromIDListW.argtypes = [ctypes.c_void_p, wintypes.LPWSTR]
+            shell32.SHGetPathFromIDListW.restype = wintypes.BOOL
+            ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+            ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+            ole32.CoInitializeEx.restype = ctypes.c_long
+            user32.GetActiveWindow.restype = wintypes.HWND
+            user32.SendMessageW.argtypes = [wintypes.HWND, ctypes.c_uint,
+                                            ctypes.c_void_p, ctypes.c_void_p]
+            user32.SendMessageW.restype = ctypes.c_void_p
+
+            initial = persistent.cd_folder or ""
+            if not (initial and os.path.isdir(initial)):
+                initial = mmm_default_folder()
+
+            @ctypes.WINFUNCTYPE(ctypes.c_int, wintypes.HWND, ctypes.c_uint,
+                                wintypes.LPARAM, wintypes.LPARAM)
+            def callback(hwnd, message, lparam, data):
+                if message == BFFM_INITIALIZED and initial:
+                    user32.SendMessageW(
+                        hwnd, BFFM_SETSELECTIONW, 1,
+                        ctypes.cast(ctypes.c_wchar_p(initial), ctypes.c_void_p),
+                    )
+                return 0
+
+            # The shell dialog needs COM on this thread; ignore "already
+            # initialised" results.
+            hr = ole32.CoInitializeEx(None, 0x2)
+            try:
+                display = ctypes.create_unicode_buffer(1024)
+                browse = BROWSEINFOW()
+                browse.hwndOwner = user32.GetActiveWindow()
+                browse.pszDisplayName = display
+                browse.lpszTitle = "Select the My Merry May soundtrack folder"
+                browse.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE
+                browse.lpfn = ctypes.cast(callback, ctypes.c_void_p)
+                pidl = shell32.SHBrowseForFolderW(ctypes.byref(browse))
+                if not pidl:
+                    return ""
+                try:
+                    path = ctypes.create_unicode_buffer(32768)
+                    if shell32.SHGetPathFromIDListW(pidl, path):
+                        return path.value
+                    return ""
+                finally:
+                    ole32.CoTaskMemFree(pidl)
+            finally:
+                if hr in (0, 1):
+                    ole32.CoUninitialize()
+        except Exception:
+            return False
+
+    def mmm_choose_folder():
+        """Use the OS picker when possible, else the built-in browser."""
+        result = mmm_pick_folder()
+        if result is False:
+            renpy.show_screen("cd_folder_browser")
+        elif result:
+            persistent.cd_folder = result
+            renpy.restart_interaction()
+
     def mark_cg_seen(cg_id):
         seen = persistent.seen_cgs
         if seen is None:
@@ -625,7 +720,7 @@ screen preferences():
             hbox:
                 spacing 10
                 textbutton ("CD soundtrack: " + ("On" if persistent.use_cd_music else "Off")) action SetField(persistent, "use_cd_music", not persistent.use_cd_music) style "menu_button"
-                textbutton "Choose folder" action Show("cd_folder_browser") style "menu_button"
+                textbutton "Choose folder" action Function(mmm_choose_folder) style "menu_button"
                 if persistent.cd_folder:
                     textbutton "Clear" action SetField(persistent, "cd_folder", "") style "menu_button"
             $ cd_tracks = mmm_scan_cd(persistent.cd_folder)

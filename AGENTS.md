@@ -271,8 +271,10 @@ All eight programmes (O0..O7) decode and render end to end.
   32 = ED) and the BGM-only one (01..30 = BGM 1..30); `mmm_cd_layout` picks the
   mapping from the highest track number. `mmm_play_bgm` / `mmm_play_song`
   resolve the file at play time (falling back to the rendered/extracted OGGs),
-  so the setting applies from the next track; `cd_folder_browser` is a simple
-  directory picker over `persistent.cd_folder`. `bgm_display_name` also
+  so the setting applies from the next track. "Choose folder" opens the native
+  Windows folder dialog (`SHBrowseForFolderW` through ctypes, preselected at the
+  current folder); on other platforms, or if the call fails, the built-in
+  `cd_folder_browser` directory list is used. `bgm_display_name` also
   understands the CD filenames.
 - **CD reference mastering (2026-12-03):** the official *Sound Collection* is in
   `work/` (not shipped). Comparing band energies against "Spring colors", the
