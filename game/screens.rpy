@@ -219,7 +219,9 @@ init python:
                 continue
             number = int(match.group(1))
             if 1 <= number <= 99 and number not in tracks:
-                tracks[number] = os.path.join(folder, entry)
+                # Ren'Py's loader rejects backslashes (config.reject_backslash),
+                # so give it a forward-slash absolute path.
+                tracks[number] = os.path.join(folder, entry).replace("\\", "/")
         return tracks
 
     def mmm_cd_layout():
