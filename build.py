@@ -149,6 +149,21 @@ def extract_title_logo(iso_path: Path, out_png: Path) -> None:
     print(f"title logo -> {out_png}")
 
 
+def extract_kid_logo(iso_path: Path, out_png: Path) -> None:
+    """Decode the KID publisher logo (A000\\A005) for the boot splash."""
+    with ISO9660(iso_path) as iso:
+        entries = {e.path.upper(): e for e in iso.list_files()}
+        entry = entries.get("A000\\A005.")
+        if entry is None:
+            print("KID logo A000\\A005. not found; skipping")
+            return
+        blob = iso.read_file(entry)
+    frames = decode_entry(blob)
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    frames[0].save(out_png)
+    print(f"KID logo -> {out_png}")
+
+
 def extract_title_movies(iso_path: Path, out_dir: Path) -> None:
     """Copy the original title/opening movies A240 and A241."""
     with ISO9660(iso_path) as iso:
@@ -590,6 +605,7 @@ def main() -> None:
     n_se = copy_assets(work / "converted" / "se", game / "assets" / "se", "*.ogg")
     extract_menu_backdrop(iso, game / "assets" / "images" / "menu" / "menu_bg.png")
     extract_title_logo(iso, game / "assets" / "images" / "title" / "title_logo.png")
+    extract_kid_logo(iso, game / "assets" / "images" / "title" / "kid_logo.png")
     extract_title_movies(iso, game / "assets" / "video")
     write_textbox_frames(game / "assets" / "images" / "menu")
     write_choice_frames(iso, game / "assets" / "images" / "menu")

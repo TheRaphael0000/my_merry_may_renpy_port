@@ -17,6 +17,7 @@ init 999 python:
     _game_menu_screen = "custom_pause"
 
 image menu_bg = "assets/images/menu/menu_bg.png"
+image kid_logo = "assets/images/title/kid_logo.png"
 # Black overlay used by the scripted FadeOut/FadeIn (op 0x43/0x44) so the
 # scene underneath is preserved while the screen fades to black.
 image fade_overlay = Solid("#000")
@@ -120,6 +121,10 @@ default file_hover = -1
 init python:
     import time
 
+    # The KID publisher splash is shown once per run, before Press Start.
+    def _splash_done():
+        renpy.session["splash_shown"] = True
+
     # The original game's default window colour is Blue.  One-time migration
     # for installs that already stored the old Black default.
     if (getattr(persistent, "textbox_theme", 0) or 0) < 2:
@@ -187,13 +192,43 @@ transform title_blink:
     repeat
 
 
+transform splash_in:
+    alpha 0.0
+    linear 0.4 alpha 1.0
+
+
+# Main-menu layout shared by the menu and its submenus.  Submenus are
+# bottom-aligned with their parent label and sit SUBMENU_GAP pixels to the
+# right of the column, so moving or reordering the menu only needs a change
+# here.
+define MAIN_MENU_XPOS = 44
+define MAIN_MENU_YPOS = 290
+define MAIN_MENU_WIDTH = 260
+define MAIN_MENU_LABEL = 30        # label strip; the underline is below it
+define MAIN_MENU_ROW = 34          # 30 px label + 4 px focus underline
+define MAIN_MENU_GAP = 2
+define SUBMENU_GAP = 5
+
+init python:
+    def main_menu_submenu_bottom(index):
+        """Y of the parent label's bottom edge (submenus are anchored there)."""
+        return (MAIN_MENU_YPOS + index * (MAIN_MENU_ROW + MAIN_MENU_GAP)
+                + MAIN_MENU_LABEL)
+
+
 screen main_menu():
     tag menu
     default started = False
     default title_movie = False
     default menu_focus = 0
+    default splash = not renpy.session.get("splash_shown", False)
 
-    if not started and title_movie:
+    if splash:
+        # Publisher splash, once per run: the KID logo, then Press Start.
+        add "kid_logo" at splash_in
+        key "dismiss" action [Function(_splash_done), SetScreenVariable("splash", False)]
+        timer 3.0 action [Function(_splash_done), SetScreenVariable("splash", False)]
+    elif not started and title_movie:
         add Movie(play=("assets/video/title_241.mpg" if persistent.game_cleared else "assets/video/title_240.mpg"), size=(640, 480), loop=False)
         key "dismiss" action SetScreenVariable("title_movie", False)
         key "game_menu" action SetScreenVariable("title_movie", False)
@@ -204,7 +239,7 @@ screen main_menu():
             xpos 291
             ypos 18
             xysize (333, 161)
-        text "©KID":
+        text "KID":
             xalign 0.5
             yalign 0.90
             size 22
@@ -236,24 +271,25 @@ screen main_menu():
                 ("Settings", Show("preferences"), False),
             ]
             vbox:
-                xpos 44
-                ypos 290
-                spacing 2
+                xpos MAIN_MENU_XPOS
+                ypos MAIN_MENU_YPOS
+                spacing MAIN_MENU_GAP
                 for index, (label, act, has_sub) in enumerate(menu_items):
                     button:
                         action act
                         hovered SetScreenVariable("menu_focus", index)
-                        xsize 280
+                        xsize MAIN_MENU_WIDTH + 20
                         vbox:
                             spacing 0
                             fixed:
-                                xsize 260
-                                ysize 30
+                                xsize MAIN_MENU_WIDTH
+                                ysize MAIN_MENU_LABEL
                                 text label style "title_menu_text" color ("#ff9fce" if menu_focus == index else "#000000") yalign 0.5
                                 if has_sub:
                                     add "assets/images/menu/menu_arrow.png" xysize (14, 14) xalign 1.0 yalign 0.5 at Transform(alpha=(1.0 if menu_focus == index else 0.45))
-                            if menu_focus == index:
-                                add Solid("#f0a0c8") xsize 260 ysize 4
+                            # Always keep the underline slot, so focusing an item
+                            # never shifts the rows the submenus are aligned to.
+                            add Solid("#f0a0c8ff" if menu_focus == index else "#f0a0c800") xsize MAIN_MENU_WIDTH ysize 4
 
 
 screen continue_menu():
@@ -268,9 +304,9 @@ screen continue_menu():
     ]
 
     vbox:
-        xpos 300
+        xpos MAIN_MENU_XPOS + MAIN_MENU_WIDTH + SUBMENU_GAP
         yanchor 1.0
-        ypos 266
+        ypos main_menu_submenu_bottom(1)
         spacing 2
         for index, (label, act) in enumerate(submenu):
             button:
@@ -281,10 +317,9 @@ screen continue_menu():
                     spacing 0
                     fixed:
                         xsize 240
-                        ysize 30
+                        ysize MAIN_MENU_LABEL
                         text label style "title_menu_text" color ("#ff9fce" if focus == index else "#000000") yalign 0.5
-                    if focus == index:
-                        add Solid("#f0a0c8") xsize 240 ysize 4
+                    add Solid("#f0a0c8ff" if focus == index else "#f0a0c800") xsize 240 ysize 4
 
 
 screen extra_menu():
@@ -298,9 +333,9 @@ screen extra_menu():
     ]
 
     vbox:
-        xpos 300
+        xpos MAIN_MENU_XPOS + MAIN_MENU_WIDTH + SUBMENU_GAP
         yanchor 1.0
-        ypos 298
+        ypos main_menu_submenu_bottom(2)
         spacing 2
         for index, (label, act) in enumerate(submenu):
             button:
@@ -311,10 +346,9 @@ screen extra_menu():
                     spacing 0
                     fixed:
                         xsize 240
-                        ysize 30
+                        ysize MAIN_MENU_LABEL
                         text label style "title_menu_text" color ("#ff9fce" if focus == index else "#000000") yalign 0.5
-                    if focus == index:
-                        add Solid("#f0a0c8") xsize 240 ysize 4
+                    add Solid("#f0a0c8ff" if focus == index else "#f0a0c800") xsize 240 ysize 4
 
 
 screen chapter_select():
@@ -393,15 +427,15 @@ screen music_room():
         xalign 0.5
         yalign 0.5
         xsize 640
-        ysize 470
+        ysize 460
         padding (16, 12)
         vbox:
             spacing 6
             text "Music" style "menu_label"
-            text "Playing: [renpy.music.get_playing('music') or '—']" size 15 xmaximum 580
+            text "Playing: [renpy.music.get_playing('music') or '—']" size 15 xmaximum 600
             vpgrid:
                 cols 1
-                ysize 360
+                ysize 330
                 spacing 4
                 mousewheel True
                 draggable True
@@ -410,7 +444,7 @@ screen music_room():
                         spacing 10
                         ysize 24
                         textbutton "Play" action Play("music", "assets/bgm/" + BGM_FILES[bgm_id]) style "menu_button" xsize 74
-                        text BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) size 16 xsize 500 yalign 0.5 layout "nobreak"
+                        text BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) size 16 xsize 524 yalign 0.5 layout "nobreak"
             hbox:
                 spacing 12
                 textbutton "Stop" action Stop("music") style "menu_button"

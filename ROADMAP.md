@@ -134,6 +134,8 @@ except the title screen, pause shell and load/save layout in M5/M8.
 #### Title screen
 
 - [x] Add a "Press Start" title screen using `cg_339_00`.
+- [x] Boot with the KID publisher logo (`A000\A005`) for 3 s (click to skip)
+      before Press Start, once per run.
 - [x] Use `cg_340_00` (the coloured variant) when `persistent.game_cleared` is
       set.
 - [ ] Set `persistent.game_cleared` when an ending is reached (needs the
