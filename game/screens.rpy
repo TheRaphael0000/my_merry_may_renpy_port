@@ -237,7 +237,7 @@ screen main_menu():
             ]
             vbox:
                 xpos 44
-                ypos 200
+                ypos 290
                 spacing 2
                 for index, (label, act, has_sub) in enumerate(menu_items):
                     button:
@@ -387,7 +387,7 @@ screen cg_view(cg_id):
 screen music_room():
     modal True
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("music_room")]
-    add "menu_bg"
+    add ("cg_340_00" if persistent.game_cleared else "cg_339_00")
     frame:
         background "#000000cc"
         xalign 0.5
@@ -420,7 +420,7 @@ screen music_room():
 screen preferences():
     modal True
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("preferences")]
-    add "menu_bg"
+    add ("cg_340_00" if persistent.game_cleared else "cg_339_00")
     frame:
         background "#000000cc"
         xalign 0.5
