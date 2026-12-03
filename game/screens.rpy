@@ -288,7 +288,124 @@ init python:
         home = os.path.expanduser("~")
         return home if os.path.isdir(home) else "."
 
-    def mmm_pick_folder():
+    def mmm_pick_folder_modern():
+        """Vista+ IFileOpenDialog in FOS_PICKFOLDERS mode.
+
+        This is the standard "Select Folder" dialog (the same window as Open,
+        but folder-only).  Returns the path, "" on cancel, or False when the
+        call is not usable (the caller then tries the classic dialog).
+        """
+        if os.name != "nt":
+            return False
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            ole32 = ctypes.windll.ole32
+            shell32 = ctypes.windll.shell32
+            user32 = ctypes.windll.user32
+
+            class GUID(ctypes.Structure):
+                _fields_ = [
+                    ("Data1", wintypes.DWORD),
+                    ("Data2", wintypes.WORD),
+                    ("Data3", wintypes.WORD),
+                    ("Data4", ctypes.c_ubyte * 8),
+                ]
+
+            def make_guid(text):
+                value = GUID()
+                ole32.CLSIDFromString(ctypes.c_wchar_p(text), ctypes.byref(value))
+                return value
+
+            def method(pointer, index, restype, *argtypes):
+                table = ctypes.cast(pointer, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p)))[0]
+                return ctypes.WINFUNCTYPE(restype, ctypes.c_void_p, *argtypes)(table[index])
+
+            ole32.CLSIDFromString.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(GUID)]
+            ole32.CLSIDFromString.restype = ctypes.c_long
+            ole32.CoCreateInstance.argtypes = [
+                ctypes.POINTER(GUID), ctypes.c_void_p, wintypes.DWORD,
+                ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p),
+            ]
+            ole32.CoCreateInstance.restype = ctypes.c_long
+            ole32.CoInitializeEx.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+            ole32.CoInitializeEx.restype = ctypes.c_long
+            shell32.SHCreateItemFromParsingName.argtypes = [
+                wintypes.LPCWSTR, ctypes.c_void_p, ctypes.POINTER(GUID),
+                ctypes.POINTER(ctypes.c_void_p),
+            ]
+            shell32.SHCreateItemFromParsingName.restype = ctypes.c_long
+            user32.GetActiveWindow.restype = wintypes.HWND
+            ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+
+            CLSCTX_INPROC_SERVER = 0x1
+            FOS_PICKFOLDERS = 0x20
+            FOS_FORCEFILESYSTEM = 0x40
+            SIGDN_FILESYSPATH = 0x80058000
+
+            clsid = make_guid("{DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7}")
+            iid_dialog = make_guid("{d57c7288-d4ad-4768-be02-9d969532d960}")
+            iid_item = make_guid("{43826d1e-e718-42ee-bc55-a1e261c37bfe}")
+
+            hr_init = ole32.CoInitializeEx(None, 0x2)
+            try:
+                dialog = ctypes.c_void_p()
+                if ole32.CoCreateInstance(
+                    ctypes.byref(clsid), None, CLSCTX_INPROC_SERVER,
+                    ctypes.byref(iid_dialog), ctypes.byref(dialog),
+                ) != 0:
+                    return False
+                try:
+                    method(dialog, 9, ctypes.c_long, ctypes.c_uint)(
+                        dialog, FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)
+                    method(dialog, 17, ctypes.c_long, wintypes.LPCWSTR)(
+                        dialog, "Select the My Merry May soundtrack folder")
+
+                    initial = persistent.cd_folder or ""
+                    if initial and os.path.isdir(initial):
+                        item = ctypes.c_void_p()
+                        if shell32.SHCreateItemFromParsingName(
+                            ctypes.c_wchar_p(initial), None,
+                            ctypes.byref(iid_item), ctypes.byref(item),
+                        ) == 0:
+                            method(dialog, 12, ctypes.c_long, ctypes.c_void_p)(dialog, item)
+                            method(item, 2, ctypes.c_ulong)(item)
+
+                    shown = method(dialog, 3, ctypes.c_long, wintypes.HWND)(
+                        dialog, user32.GetActiveWindow())
+                    if shown != 0:
+                        return ""
+
+                    item = ctypes.c_void_p()
+                    if method(dialog, 20, ctypes.c_long, ctypes.POINTER(ctypes.c_void_p))(
+                        dialog, ctypes.byref(item)) != 0:
+                        return ""
+                    try:
+                        path = ctypes.c_wchar_p()
+                        if method(item, 5, ctypes.c_long, ctypes.c_int,
+                                  ctypes.POINTER(ctypes.c_wchar_p))(
+                                item, SIGDN_FILESYSPATH, ctypes.byref(path)) != 0:
+                            return ""
+                        value = path.value or ""
+                        ole32.CoTaskMemFree(ctypes.cast(path, ctypes.c_void_p))
+                        return value
+                    finally:
+                        method(item, 2, ctypes.c_ulong)(item)
+                finally:
+                    method(dialog, 2, ctypes.c_ulong)(dialog)
+            finally:
+                if hr_init in (0, 1):
+                    ole32.CoUninitialize()
+        except Exception as exc:
+            try:
+                with open(os.path.join(config.basedir, "cd_picker_error.txt"), "w", encoding="utf-8") as handle:
+                    handle.write("modern: " + repr(exc))
+            except Exception:
+                pass
+            return False
+
+    def mmm_pick_folder_classic():
         """Native Windows folder picker.
 
         Returns the chosen path, "" when cancelled, or False when the platform
@@ -379,6 +496,13 @@ init python:
             except Exception:
                 pass
             return False
+
+    def mmm_pick_folder():
+        """Prefer the modern Select Folder dialog, then the classic one."""
+        result = mmm_pick_folder_modern()
+        if result is not False:
+            return result
+        return mmm_pick_folder_classic()
 
     def mmm_choose_folder():
         """Use the OS picker when possible, else the built-in browser."""
