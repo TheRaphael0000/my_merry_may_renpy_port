@@ -233,9 +233,10 @@ All eight programmes (O0..O7) decode and render end to end.
   black instead of showing `cg_000`, and `op 0x2E` UV rectangles are
   cropped/scaled to the screen for the scripted CG zooms. Choices use a 360 px
   minimum width and the top `A001` diamond.
-- **Title screen (2026-12-01, first pass):** a one-per-run KID publisher splash
-  (`A000\A005` -> `assets/images/title/kid_logo.png`) fades in for 3 s (click to
-  skip) before Press Start. `main_menu` then opens on the Press Start
+- **Title screen (2026-12-01, first pass):** `label splashscreen` fades in the
+  KID publisher logo (`A000\A005` -> `assets/images/title/kid_logo.png`) for up
+  to 3 s (click/Enter skips). Ren'Py runs it before `config.main_menu_music`, so
+  the splash is silent. `main_menu` then opens on the Press Start
   stage: `cg_339_00` (or `cg_340_00` when `persistent.game_cleared`), the large
   My Merry May logo cropped from `A000\A007` at top right, a ©KID line at the
   bottom centre, and a blinking PRESS START BUTTON. Clicking/Enter plays

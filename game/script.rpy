@@ -8,6 +8,16 @@ label main_menu:
     call screen main_menu
     return
 
+# KID publisher logo, shown once at boot.  Ren'Py runs this before the main
+# menu and before config.main_menu_music starts, so the splash is silent; the
+# 3 s pause ends early on any click/key press.
+label splashscreen:
+    scene black
+    show kid_logo at splash_in
+    $ renpy.pause(3.0)
+    hide kid_logo
+    return
+
 label start:
     # Drop the main-menu theme; the scene plays its own BGM.
     stop music fadeout 0.5

@@ -121,10 +121,6 @@ default file_hover = -1
 init python:
     import time
 
-    # The KID publisher splash is shown once per run, before Press Start.
-    def _splash_done():
-        renpy.session["splash_shown"] = True
-
     # The original game's default window colour is Blue.  One-time migration
     # for installs that already stored the old Black default.
     if (getattr(persistent, "textbox_theme", 0) or 0) < 2:
@@ -221,14 +217,8 @@ screen main_menu():
     default started = False
     default title_movie = False
     default menu_focus = 0
-    default splash = not renpy.session.get("splash_shown", False)
 
-    if splash:
-        # Publisher splash, once per run: the KID logo, then Press Start.
-        add "kid_logo" at splash_in
-        key "dismiss" action [Function(_splash_done), SetScreenVariable("splash", False)]
-        timer 3.0 action [Function(_splash_done), SetScreenVariable("splash", False)]
-    elif not started and title_movie:
+    if not started and title_movie:
         add Movie(play=("assets/video/title_241.mpg" if persistent.game_cleared else "assets/video/title_240.mpg"), size=(640, 480), loop=False)
         key "dismiss" action SetScreenVariable("title_movie", False)
         key "game_menu" action SetScreenVariable("title_movie", False)
