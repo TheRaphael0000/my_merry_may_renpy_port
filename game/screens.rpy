@@ -242,12 +242,20 @@ init python:
             return 1, 1, 32
         return None, 0, None
 
+    def mmm_cd_file_bgm(bgm_id):
+        """CD file for a gallery id (31 = OP, 32 = ED) or None if absent."""
+        tracks = mmm_scan_cd(persistent.cd_folder)
+        op, offset, ed = mmm_cd_layout()
+        if bgm_id == 31:
+            return tracks.get(op) if op else None
+        if bgm_id == 32:
+            return tracks.get(ed) if ed else None
+        return tracks.get(bgm_id + offset)
+
     def mmm_cd_bgm(bgm_id):
         if not persistent.use_cd_music:
             return None
-        tracks = mmm_scan_cd(persistent.cd_folder)
-        _op, offset, _ed = mmm_cd_layout()
-        return tracks.get(bgm_id + offset)
+        return mmm_cd_file_bgm(bgm_id)
 
     def mmm_cd_song(kind):
         if not persistent.use_cd_music:
@@ -256,6 +264,18 @@ init python:
         op, _offset, ed = mmm_cd_layout()
         number = op if kind == "op" else ed
         return tracks.get(number) if number else None
+
+    def mmm_play_bgm_source(bgm_id, source):
+        """Play a gallery track from an explicit source ('midi' or 'cd')."""
+        store.mmm_last_music = ("bgm", bgm_id)
+        if source == "cd":
+            track = mmm_cd_file_bgm(bgm_id)
+            if track:
+                renpy.music.play(track, channel="music", loop=True, fadein=0.3)
+                return
+        name = BGM_FILES.get(bgm_id)
+        if name:
+            renpy.music.play("assets/bgm/" + name, channel="music", loop=True, fadein=0.3)
 
     def mmm_play_bgm(bgm_id, intro=None, loop=None):
         """Play a BGM id, from the CD folder when enabled (falls back to the render)."""
@@ -583,6 +603,18 @@ style vscrollbar:
     thumb Solid("#f0a0c8")
     unscrollable "hide"
 
+# Music-room rows: the title (plays the current source) and the per-source
+# buttons shown when a CD folder is configured.
+style music_row_button is menu_button:
+    xsize 372
+    padding (8, 3)
+    background None
+    hover_background Solid("#f0a0c833")
+
+style music_source_button is menu_button:
+    xsize 96
+    padding (6, 3)
+
 
 transform title_blink:
     alpha 1.0
@@ -837,15 +869,23 @@ screen music_room():
                 mousewheel True
                 draggable True
                 for bgm_id in sorted(BGM_FILES):
-                    button:
-                        action Function(mmm_play_bgm, bgm_id)
-                        xsize 588
-                        padding (8, 3)
-                        background None
-                        hover_background Solid("#f0a0c833")
+                    $ cd_file = mmm_cd_file_bgm(bgm_id)
+                    if persistent.cd_folder:
                         hbox:
-                            spacing 8
-                            text BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) size 16 color "#ffffff" hover_color "#f0a0c8" yalign 0.5
+                            spacing 4
+                            textbutton BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) action Function(mmm_play_bgm, bgm_id) style "music_row_button" text_size 16 text_color "#ffffff" text_hover_color "#f0a0c8"
+                            textbutton "MIDI" action Function(mmm_play_bgm_source, bgm_id, "midi") style "music_source_button" text_size 14
+                            textbutton "CD" action Function(mmm_play_bgm_source, bgm_id, "cd") sensitive bool(cd_file) style "music_source_button" text_size 14
+                    else:
+                        button:
+                            action Function(mmm_play_bgm, bgm_id)
+                            xsize 588
+                            padding (8, 3)
+                            background None
+                            hover_background Solid("#f0a0c833")
+                            hbox:
+                                spacing 8
+                                text BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) size 16 color "#ffffff" hover_color "#f0a0c8" yalign 0.5
             hbox:
                 spacing 12
                 textbutton "Stop" action Stop("music") style "menu_button"

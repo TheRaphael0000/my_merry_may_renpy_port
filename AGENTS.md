@@ -273,7 +273,10 @@ All eight programmes (O0..O7) decode and render end to end.
   resolve the file at play time (falling back to the rendered/extracted OGGs),
   so the setting applies immediately: `mmm_reload_music` maps whatever is on the
   music channel back to its id and restarts it from the new source (toggling,
-  changing the folder or clearing it). "Choose folder" opens the modern Windows
+  changing the folder or clearing it). The music room shows a MIDI and a CD
+  button per track whenever a folder is configured (`mmm_play_bgm_source`), and
+  the CD button is disabled for tracks the release does not contain (OP/ED in
+  the 30-track edition). "Choose folder" opens the modern Windows
   "Select Folder" dialog (IFileOpenDialog with FOS_PICKFOLDERS through ctypes),
   falling back to the classic SHBrowseForFolder dialog and then to the built-in
   `cd_folder_browser` list; `bgm_display_name` also understands the CD filenames.
