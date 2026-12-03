@@ -120,6 +120,10 @@ default persistent.seen_cgs = set()
 # file detail panel above the list.
 default file_hover = -1
 
+# Last music descriptor set by mmm_play_bgm / mmm_play_song, so the source can
+# be switched even when the playing path cannot be matched back to an id.
+default mmm_last_music = None
+
 init python:
     import os
     import re
@@ -255,6 +259,7 @@ init python:
 
     def mmm_play_bgm(bgm_id, intro=None, loop=None):
         """Play a BGM id, from the CD folder when enabled (falls back to the render)."""
+        store.mmm_last_music = ("bgm", bgm_id)
         track = mmm_cd_bgm(bgm_id)
         if track:
             renpy.music.play(track, channel="music", loop=True, fadeout=0.5, fadein=0.5)
@@ -270,6 +275,7 @@ init python:
 
     def mmm_play_song(kind):
         """Play the OP ('op') or the ED ('ed'), from the CD folder when enabled."""
+        store.mmm_last_music = ("song", kind)
         track = mmm_cd_song(kind)
         if track:
             renpy.music.play(track, channel="music", loop=True, fadein=1.0)
@@ -513,7 +519,47 @@ init python:
             renpy.show_screen("cd_folder_browser")
         elif result:
             persistent.cd_folder = result
+            mmm_reload_music()
             renpy.restart_interaction()
+
+    def mmm_cd_number_track(number):
+        """Map a CD track number to ('song', 'op'/'ed') or ('bgm', id)."""
+        _op, offset, _ed = mmm_cd_layout()
+        if offset:
+            if number == 1:
+                return ("song", "op")
+            if number == 32:
+                return ("song", "ed")
+            return ("bgm", number - 1)
+        return ("bgm", number)
+
+    def mmm_current_track():
+        """Describe whatever is playing on the music channel (None if silent)."""
+        playing = (renpy.music.get_playing("music") or "").replace("\\", "/")
+        if not playing:
+            return None
+        base = playing.rsplit("/", 1)[-1]
+        if base == "op_bug.ogg":
+            return ("song", "op")
+        if base == "ed_song.ogg":
+            return ("song", "ed")
+        match = re.match(r"bgm_(\d{3})(?:_(?:intro|loop))?\.ogg$", base)
+        if match:
+            return ("bgm", int(match.group(1)))
+        for number, path in mmm_scan_cd(persistent.cd_folder).items():
+            if path == playing:
+                return mmm_cd_number_track(number)
+        return store.mmm_last_music
+
+    def mmm_reload_music():
+        """Re-start the current track from the newly selected source."""
+        track = mmm_current_track()
+        if not track:
+            return
+        if track[0] == "song":
+            mmm_play_song(track[1])
+        else:
+            mmm_play_bgm(track[1])
 
     def mark_cg_seen(cg_id):
         seen = persistent.seen_cgs
@@ -867,10 +913,10 @@ screen preferences():
                     text "Music source" style "menu_label" size 20
                     hbox:
                         spacing 10
-                        textbutton ("CD soundtrack: " + ("On" if persistent.use_cd_music else "Off")) action SetField(persistent, "use_cd_music", not persistent.use_cd_music) style "menu_button"
+                        textbutton ("CD soundtrack: " + ("On" if persistent.use_cd_music else "Off")) action [SetField(persistent, "use_cd_music", not persistent.use_cd_music), Function(mmm_reload_music)] style "menu_button"
                         textbutton "Choose folder" action Function(mmm_choose_folder) style "menu_button"
                         if persistent.cd_folder:
-                            textbutton "Clear" action SetField(persistent, "cd_folder", "") style "menu_button"
+                            textbutton "Clear" action [SetField(persistent, "cd_folder", ""), Function(mmm_reload_music)] style "menu_button"
                     $ cd_tracks = mmm_scan_cd(persistent.cd_folder)
                     $ cd_layout = mmm_cd_layout()
                     $ cd_edition = (" - OP/ED edition" if cd_layout[1] else (" - BGM-only edition" if cd_tracks else ""))
@@ -912,7 +958,7 @@ screen cd_folder_browser():
                         textbutton folder action SetScreenVariable("path", os.path.join(path, folder)) style "menu_button"
             hbox:
                 spacing 12
-                textbutton "Use this folder" action [SetField(persistent, "cd_folder", path), Hide("cd_folder_browser")] style "menu_button"
+                textbutton "Use this folder" action [SetField(persistent, "cd_folder", path), Function(mmm_reload_music), Hide("cd_folder_browser")] style "menu_button"
                 textbutton "Cancel" action Hide("cd_folder_browser") style "menu_button" activate_sound "assets/se/menu_close.ogg"
 
 
