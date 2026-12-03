@@ -180,15 +180,18 @@ init python:
         for bgm_id in BGM_FILES:
             if base.startswith("bgm_%03d" % bgm_id):
                 return BGM_NAMES.get(bgm_id, "Track %d" % bgm_id)
-        # CD files are numbered ("02 - Spring colors.flac"): 1 = OP, 32 = ED.
+        # CD files are numbered; the release decides whether 01/32 are songs.
         match = re.match(r"\s*(\d+)", base)
         if match:
             number = int(match.group(1))
-            if number == 1:
-                return BGM_NAMES.get(31, "OP")
-            if number == 32:
-                return BGM_NAMES.get(32, "Ending")
-            return BGM_NAMES.get(number - 1, base)
+            _op, offset, _ed = mmm_cd_layout()
+            if offset:
+                if number == 1:
+                    return BGM_NAMES.get(31, "OP")
+                if number == 32:
+                    return BGM_NAMES.get(32, "Ending")
+                return BGM_NAMES.get(number - 1, base)
+            return BGM_NAMES.get(number, base)
         return "-"
 
     # ------------------------------------------------------------------
@@ -219,14 +222,38 @@ init python:
                 tracks[number] = os.path.join(folder, entry)
         return tracks
 
-    def mmm_cd_track(number):
+    def mmm_cd_layout():
+        """(op_track, bgm_offset, ed_track) for the folder's CD release.
+
+        The Sound Collection exists in two editions: the 32-track one has the
+        OP at 01 and the ED at 32 (BGM 02..31), while the BGM-only edition has
+        01..30 = BGM 1..30.  The highest track number tells them apart.
+        """
+        tracks = mmm_scan_cd(persistent.cd_folder)
+        if not tracks:
+            return None, 0, None
+        if max(tracks) >= 31:
+            return 1, 1, 32
+        return None, 0, None
+
+    def mmm_cd_bgm(bgm_id):
         if not persistent.use_cd_music:
             return None
-        return mmm_scan_cd(persistent.cd_folder).get(number)
+        tracks = mmm_scan_cd(persistent.cd_folder)
+        _op, offset, _ed = mmm_cd_layout()
+        return tracks.get(bgm_id + offset)
+
+    def mmm_cd_song(kind):
+        if not persistent.use_cd_music:
+            return None
+        tracks = mmm_scan_cd(persistent.cd_folder)
+        op, _offset, ed = mmm_cd_layout()
+        number = op if kind == "op" else ed
+        return tracks.get(number) if number else None
 
     def mmm_play_bgm(bgm_id, intro=None, loop=None):
         """Play a BGM id, from the CD folder when enabled (falls back to the render)."""
-        track = mmm_cd_track(bgm_id + 1)
+        track = mmm_cd_bgm(bgm_id)
         if track:
             renpy.music.play(track, channel="music", loop=True, fadeout=0.5, fadein=0.5)
             return
@@ -241,7 +268,7 @@ init python:
 
     def mmm_play_song(kind):
         """Play the OP ('op') or the ED ('ed'), from the CD folder when enabled."""
-        track = mmm_cd_track(1 if kind == "op" else 32)
+        track = mmm_cd_song(kind)
         if track:
             renpy.music.play(track, channel="music", loop=True, fadein=1.0)
             return
@@ -601,7 +628,10 @@ screen preferences():
                 textbutton "Choose folder" action Show("cd_folder_browser") style "menu_button"
                 if persistent.cd_folder:
                     textbutton "Clear" action SetField(persistent, "cd_folder", "") style "menu_button"
-            text ("CD folder: %s  (%d tracks)" % (persistent.cd_folder or "not set", len(mmm_scan_cd(persistent.cd_folder)))) size 12 xmaximum 584
+            $ cd_tracks = mmm_scan_cd(persistent.cd_folder)
+            $ cd_layout = mmm_cd_layout()
+            $ cd_edition = (" - OP/ED edition" if cd_layout[1] else (" - BGM-only edition" if cd_tracks else ""))
+            text ("CD folder: %s  (%d tracks%s)" % (persistent.cd_folder or "not set", len(cd_tracks), cd_edition)) size 12 xmaximum 584
             hbox:
                 spacing 12
                 textbutton "Fullscreen" action Preference("display", "toggle") style "menu_button"

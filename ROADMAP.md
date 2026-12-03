@@ -30,8 +30,9 @@ except the title screen, pause shell and load/save layout in M5/M8.
 - [x] Music player screen (main and pause menus) to audition all 30 tracks,
       using the game's own track names; the OP (31) and ED (32) are listed too.
 - [x] Optional official-CD soundtrack: Settings -> Music source can point at a
-      folder of the *Sound Collection* (01 = OP, 02..31 = BGM, 32 = ED) and be
-      toggled on/off at any time; playback falls back to the rendered tracks.
+      folder of the *Sound Collection* and be toggled on/off at any time; both
+      releases are detected (32-track with OP/ED at 01/32, or the 30-track
+      BGM-only edition), falling back to the rendered tracks.
 - [x] Original-style load/save menu: pink/blue lattice, file detail panel,
       8 slots per page and page navigation.
 - [x] Original-style title screen (Press Start, logo, A240/A241 movie attract)

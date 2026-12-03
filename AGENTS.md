@@ -266,11 +266,13 @@ All eight programmes (O0..O7) decode and render end to end.
   gallery entry 31; `A980\A983.` is the 230 s ending song, gallery entry 32 and
   used by `label mmm_ending`.
 - **CD soundtrack option (2026-12-03):** Settings -> "Music source" lets the
-  user point at a folder of the official CD tracks (numbered `01` = OP,
-  `02..31` = BGM 1..30, `32` = ED) and toggle it on/off. `mmm_play_bgm` /
-  `mmm_play_song` resolve the file at play time (falling back to the rendered
-  OGGs), so the setting applies from the next track; `cd_folder_browser` is a
-  simple directory picker over `persistent.cd_folder`. `bgm_display_name` also
+  user point at a folder of the official CD tracks and toggle it on/off. Two
+  releases are supported: the 32-track one (01 = OP, 02..31 = BGM 1..30,
+  32 = ED) and the BGM-only one (01..30 = BGM 1..30); `mmm_cd_layout` picks the
+  mapping from the highest track number. `mmm_play_bgm` / `mmm_play_song`
+  resolve the file at play time (falling back to the rendered/extracted OGGs),
+  so the setting applies from the next track; `cd_folder_browser` is a simple
+  directory picker over `persistent.cd_folder`. `bgm_display_name` also
   understands the CD filenames.
 - **CD reference mastering (2026-12-03):** the official *Sound Collection* is in
   `work/` (not shipped). Comparing band energies against "Spring colors", the
