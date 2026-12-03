@@ -404,6 +404,13 @@ style pref_bar is bar:
     right_bar Solid("#444444")
     thumb Solid("#ffffff", xsize=8)
 
+# Themed scrollbar for the settings viewport (and the folder browser).
+style vscrollbar:
+    xsize 8
+    base_bar Solid("#ffffff22")
+    thumb Solid("#f0a0c8")
+    unscrollable "hide"
+
 
 transform title_blink:
     alpha 1.0
@@ -685,54 +692,63 @@ screen preferences():
         ysize 470
         padding (18, 14)
         vbox:
-            spacing 5
-            text "Settings" style "menu_label"
-            grid 2 6:
-                xfill True
-                spacing 6
-                text "Music volume" style "menu_button_text" xsize 200
-                bar value Preference("music volume") style "pref_bar" yalign 0.5
-                text "Voice volume" style "menu_button_text" xsize 200
-                bar value Preference("voice volume") style "pref_bar" yalign 0.5
-                text "Sound volume" style "menu_button_text" xsize 200
-                bar value Preference("sound volume") style "pref_bar" yalign 0.5
-                text "Text speed" style "menu_button_text" xsize 200
-                bar value Preference("text speed") style "pref_bar" yalign 0.5
-                text "Auto-forward" style "menu_button_text" xsize 200
-                bar value Preference("auto-forward time") style "pref_bar" yalign 0.5
-                text "Textbox opacity" style "menu_button_text" xsize 200
-                bar value FieldValue(persistent, "textbox_alpha", range=1.0) style "pref_bar" yalign 0.5
-            hbox:
-                spacing 8
-                text "Textbox color" style "menu_button_text" xsize 200
-                for cname, rgb in TEXTBOX_COLORS:
-                    button:
-                        action SetField(persistent, "textbox_color", cname.lower())
-                        padding (6, 2)
-                        hbox:
-                            spacing 5
-                            add Solid(tuple(min(255, c * 2) for c in rgb)) xysize (14, 14) yalign 0.5
-                            if (persistent.textbox_color or "black").lower() == cname.lower():
-                                text cname style "menu_button_text" color "#ffdd88"
-                            else:
-                                text cname style "menu_button_text"
-            text "Fast-forward" style "menu_label" size 20
-            hbox:
-                spacing 14
-                textbutton "Skip unseen" action Preference("skip", "toggle") style "menu_button"
-                textbutton "Skip after choices" action Preference("after choices", "toggle") style "menu_button"
-                textbutton "Skip transitions" action InvertSelected(Preference("transitions", "toggle")) style "menu_button"
-            text "Music source" style "menu_label" size 20
-            hbox:
-                spacing 10
-                textbutton ("CD soundtrack: " + ("On" if persistent.use_cd_music else "Off")) action SetField(persistent, "use_cd_music", not persistent.use_cd_music) style "menu_button"
-                textbutton "Choose folder" action Function(mmm_choose_folder) style "menu_button"
-                if persistent.cd_folder:
-                    textbutton "Clear" action SetField(persistent, "cd_folder", "") style "menu_button"
-            $ cd_tracks = mmm_scan_cd(persistent.cd_folder)
-            $ cd_layout = mmm_cd_layout()
-            $ cd_edition = (" - OP/ED edition" if cd_layout[1] else (" - BGM-only edition" if cd_tracks else ""))
-            text ("CD folder: %s  (%d tracks%s)" % (persistent.cd_folder or "not set", len(cd_tracks), cd_edition)) size 12 xmaximum 584
+            spacing 6
+            viewport:
+                xsize 584
+                ysize 392
+                scrollbars "vertical"
+                mousewheel True
+                draggable True
+                vbox:
+                    spacing 5
+                    xsize 556
+                    text "Settings" style "menu_label"
+                    grid 2 6:
+                        xfill True
+                        spacing 6
+                        text "Music volume" style "menu_button_text" xsize 200
+                        bar value Preference("music volume") style "pref_bar" yalign 0.5
+                        text "Voice volume" style "menu_button_text" xsize 200
+                        bar value Preference("voice volume") style "pref_bar" yalign 0.5
+                        text "Sound volume" style "menu_button_text" xsize 200
+                        bar value Preference("sound volume") style "pref_bar" yalign 0.5
+                        text "Text speed" style "menu_button_text" xsize 200
+                        bar value Preference("text speed") style "pref_bar" yalign 0.5
+                        text "Auto-forward" style "menu_button_text" xsize 200
+                        bar value Preference("auto-forward time") style "pref_bar" yalign 0.5
+                        text "Textbox opacity" style "menu_button_text" xsize 200
+                        bar value FieldValue(persistent, "textbox_alpha", range=1.0) style "pref_bar" yalign 0.5
+                    hbox:
+                        spacing 8
+                        text "Textbox color" style "menu_button_text" xsize 200
+                        for cname, rgb in TEXTBOX_COLORS:
+                            button:
+                                action SetField(persistent, "textbox_color", cname.lower())
+                                padding (6, 2)
+                                hbox:
+                                    spacing 5
+                                    add Solid(tuple(min(255, c * 2) for c in rgb)) xysize (14, 14) yalign 0.5
+                                    if (persistent.textbox_color or "black").lower() == cname.lower():
+                                        text cname style "menu_button_text" color "#ffdd88"
+                                    else:
+                                        text cname style "menu_button_text"
+                    text "Fast-forward" style "menu_label" size 20
+                    hbox:
+                        spacing 14
+                        textbutton "Skip unseen" action Preference("skip", "toggle") style "menu_button"
+                        textbutton "Skip after choices" action Preference("after choices", "toggle") style "menu_button"
+                        textbutton "Skip transitions" action InvertSelected(Preference("transitions", "toggle")) style "menu_button"
+                    text "Music source" style "menu_label" size 20
+                    hbox:
+                        spacing 10
+                        textbutton ("CD soundtrack: " + ("On" if persistent.use_cd_music else "Off")) action SetField(persistent, "use_cd_music", not persistent.use_cd_music) style "menu_button"
+                        textbutton "Choose folder" action Function(mmm_choose_folder) style "menu_button"
+                        if persistent.cd_folder:
+                            textbutton "Clear" action SetField(persistent, "cd_folder", "") style "menu_button"
+                    $ cd_tracks = mmm_scan_cd(persistent.cd_folder)
+                    $ cd_layout = mmm_cd_layout()
+                    $ cd_edition = (" - OP/ED edition" if cd_layout[1] else (" - BGM-only edition" if cd_tracks else ""))
+                    text ("CD folder: %s  (%d tracks%s)" % (persistent.cd_folder or "not set", len(cd_tracks), cd_edition)) size 12 xmaximum 556
             hbox:
                 spacing 12
                 textbutton "Fullscreen" action Preference("display", "toggle") style "menu_button"
