@@ -174,6 +174,10 @@ init python:
 
         _mmm_focus.key_handler = _mmm_wrapping_key_handler
 
+    def _mmm_clear_focus():
+        """Drop the keyboard focus (called when a menu screen is shown)."""
+        _mmm_focus.change_focus(None)
+
     # The original game's default window colour is Blue.  One-time migration
     # for installs that already stored the old Black default.
     if (getattr(persistent, "textbox_theme", 0) or 0) < 2:
@@ -707,9 +711,10 @@ init python:
 
 screen main_menu():
     tag menu
+    on "show" action Function(_mmm_clear_focus)
     default started = False
     default title_movie = False
-    default menu_focus = 0
+    default menu_focus = -1
 
     if not started and title_movie:
         add Movie(play=("assets/video/title_241.mpg" if persistent.game_cleared else "assets/video/title_240.mpg"), size=(640, 480), loop=False)
@@ -743,7 +748,7 @@ screen main_menu():
                 background None
                 hover_sound None
                 activate_sound "assets/se/title_start.ogg"
-                action SetScreenVariable("started", True)
+                action [SetScreenVariable("started", True), Function(_mmm_clear_focus)]
             timer 17.02 action SetScreenVariable("title_movie", True)
         else:
             key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), SetScreenVariable("started", False)]
@@ -777,8 +782,9 @@ screen main_menu():
 
 screen continue_menu():
     modal True
+    on "show" action Function(_mmm_clear_focus)
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("continue_menu")]
-    default focus = 0
+    default focus = -1
 
     $ submenu = [
         ("Load", [Hide("continue_menu"), Show("custom_load")]),
@@ -807,8 +813,9 @@ screen continue_menu():
 
 screen extra_menu():
     modal True
+    on "show" action Function(_mmm_clear_focus)
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("extra_menu")]
-    default focus = 0
+    default focus = -1
 
     $ submenu = [
         ("Gallery", [Hide("extra_menu"), Show("gallery")]),
@@ -836,6 +843,7 @@ screen extra_menu():
 
 screen chapter_select():
     modal True
+    on "show" action Function(_mmm_clear_focus)
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("chapter_select")]
     add "menu_bg"
     frame:
@@ -861,6 +869,7 @@ screen chapter_select():
 
 screen gallery():
     modal True
+    on "show" action Function(_mmm_clear_focus)
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("gallery")]
     add ("cg_340_00" if persistent.game_cleared else "cg_339_00")
     frame:
@@ -894,6 +903,7 @@ screen gallery():
 
 screen cg_view(cg_id):
     modal True
+    on "show" action Function(_mmm_clear_focus)
     key "game_menu" action Hide("cg_view")
     zorder 200
     add Solid("#000000")
@@ -903,6 +913,7 @@ screen cg_view(cg_id):
 
 screen music_room():
     modal True
+    on "show" action Function(_mmm_clear_focus)
     key "game_menu" action Hide("music_room")
     add ("cg_340_00" if persistent.game_cleared else "cg_339_00")
     frame:
@@ -950,6 +961,7 @@ screen music_room():
 
 screen preferences():
     modal True
+    on "show" action Function(_mmm_clear_focus)
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("preferences")]
     add ("cg_340_00" if persistent.game_cleared else "cg_339_00")
     frame:
@@ -1025,6 +1037,7 @@ screen preferences():
 
 screen cd_folder_browser():
     modal True
+    on "show" action Function(_mmm_clear_focus)
     key "game_menu" action Hide("cd_folder_browser")
     default path = persistent.cd_folder or mmm_default_folder()
 
@@ -1079,19 +1092,19 @@ screen say(who, what):
 
 screen custom_save():
     modal True
-    on "show" action SetVariable("file_hover", -1)
+    on "show" action [SetVariable("file_hover", -1), Function(_mmm_clear_focus)]
     use custom_file_slots("Save", "custom_save")
 
 
 screen custom_load():
     modal True
-    on "show" action SetVariable("file_hover", -1)
+    on "show" action [SetVariable("file_hover", -1), Function(_mmm_clear_focus)]
     use custom_file_slots("Load", "custom_load")
 
 
 screen custom_pause():
     tag menu
-    on "show" action Play("sound", "assets/se/pause_open.ogg")
+    on "show" action [Play("sound", "assets/se/pause_open.ogg"), Function(_mmm_clear_focus)]
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Return()]
     if nvl_active:
         add Solid("#00000099")
@@ -1121,6 +1134,7 @@ screen pause_confirm(message, yes_action):
     # The original confirmation is a small window over the pause menu.  The
     # answers use the normal menu buttons so hover/focus uses the yellow colour.
     modal True
+    on "show" action Function(_mmm_clear_focus)
     zorder 50
     key "game_menu" action Hide("pause_confirm")
     frame:
@@ -1139,6 +1153,7 @@ screen pause_confirm(message, yes_action):
 
 screen controls():
     modal True
+    on "show" action Function(_mmm_clear_focus)
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("controls")]
     frame:
         background textbox_background()
@@ -1164,7 +1179,8 @@ screen choice(items):
     # The original shows the choice list in a compact message window near the
     # bottom of the screen (the same place as the dialogue box), not a large
     # box floating above it.
-    default focused = 0
+    on "show" action Function(_mmm_clear_focus)
+    default focused = -1
     frame:
         background choice_background()
         xalign 0.5
@@ -1338,6 +1354,7 @@ screen nvl(dialogue, items=None):
 # Quit / overwrite / other confirmations (config.confirm_screen uses this).
 screen confirm(message, yes_action, no_action):
     modal True
+    on "show" action Function(_mmm_clear_focus)
     key "game_menu" action no_action
     zorder 200
     add "menu_bg"
