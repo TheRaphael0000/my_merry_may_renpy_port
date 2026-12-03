@@ -345,7 +345,7 @@ screen chapter_select():
 screen gallery():
     modal True
     key "game_menu" action [Play("sound", "assets/se/menu_close.ogg"), Hide("gallery")]
-    add "menu_bg"
+    add ("cg_340_00" if persistent.game_cleared else "cg_339_00")
     frame:
         background "#000000cc"
         xalign 0.5
