@@ -1335,8 +1335,8 @@ screen nvl(dialogue, items=None):
                         id d.what_id
                         style "menu_button_text"
                         size 20
-                        line_spacing 4
-                        kerning 1
+                        line_spacing 7
+                        kerning 2
                         color "#f2f2f2"
                         outlines [(2, "#00000099", 0, 2)]
         # Advance marker (the original shows a small icon bottom-right).
