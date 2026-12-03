@@ -247,9 +247,11 @@ def main() -> None:
     except KeyError:
         pass
     bgm_files = {int(k): v.get("file", "") for k, v in (bgm_manifest or {}).items()}
-    # The OP ("BUG?") is a CD-XA stream (A982), not an IECS track; build.py
-    # extracts it next to the rendered BGM.
+    # The OP ("BUG?") and ED ("?????") are CD-XA streams (A982/A983), not IECS
+    # tracks; build.py extracts them next to the rendered BGM.
     bgm_files[31] = "op_bug.ogg"
+    bgm_files[32] = "ed_song.ogg"
+    bgm_names.setdefault(32, "32. Ending theme")
     (script_dir / "bgm.rpy").write_text(
         "# Generated: BGM gallery names and rendered files.\n"
         "define BGM_NAMES = %r\n"

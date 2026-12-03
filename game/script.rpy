@@ -26,7 +26,7 @@ label mmm_ending:
     stop music fadeout 1.0
     scene black with Dissolve(1.2)
     $ renpy.pause(0.5, hard=True)
-    play music "assets/bgm/ed_song.ogg" fadein 1.0
+    $ mmm_play_song("ed")
     show kid_logo at truecenter with Dissolve(2.0)
     $ persistent.game_cleared = True
     $ renpy.save_persistent()

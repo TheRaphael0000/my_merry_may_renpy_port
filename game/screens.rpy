@@ -111,6 +111,8 @@ default persistent.textbox_alpha = 0.75
 default persistent.textbox_color = "blue"
 default persistent.textbox_theme = 2
 default persistent.game_cleared = False
+default persistent.use_cd_music = False
+default persistent.cd_folder = ""
 default nvl_active = False
 default persistent.seen_cgs = set()
 
@@ -119,6 +121,8 @@ default persistent.seen_cgs = set()
 default file_hover = -1
 
 init python:
+    import os
+    import re
     import time
 
     # The original game's default window colour is Blue.  One-time migration
@@ -167,8 +171,8 @@ init python:
         """Gallery title of the track on the music channel (never a file path)."""
         track = renpy.music.get_playing("music") or ""
         if not track:
-            return "—"
-        base = track.rsplit("/", 1)[-1]
+            return "-"
+        base = track.replace("\\", "/").rsplit("/", 1)[-1]
         for bgm_id, file_name in BGM_FILES.items():
             if file_name == base:
                 return BGM_NAMES.get(bgm_id, "Track %d" % bgm_id)
@@ -176,7 +180,86 @@ init python:
         for bgm_id in BGM_FILES:
             if base.startswith("bgm_%03d" % bgm_id):
                 return BGM_NAMES.get(bgm_id, "Track %d" % bgm_id)
-        return "—"
+        # CD files are numbered ("02 - Spring colors.flac"): 1 = OP, 32 = ED.
+        match = re.match(r"\s*(\d+)", base)
+        if match:
+            number = int(match.group(1))
+            if number == 1:
+                return BGM_NAMES.get(31, "OP")
+            if number == 32:
+                return BGM_NAMES.get(32, "Ending")
+            return BGM_NAMES.get(number - 1, base)
+        return "-"
+
+    # ------------------------------------------------------------------
+    # Optional official-CD soundtrack.  The user points us at a folder of
+    # numbered tracks (01 = OP, 02..31 = BGM 01..30, 32 = ED); when enabled we
+    # play those files instead of the rendered IECS/CSL music.  Everything is
+    # resolved at play time, so toggling the setting applies to the next track.
+    # ------------------------------------------------------------------
+    MMM_AUDIO_EXTS = (".flac", ".ogg", ".opus", ".mp3", ".mp2", ".wav")
+
+    def mmm_scan_cd(folder):
+        """Map CD track number -> absolute audio path (empty when unset)."""
+        if not folder:
+            return {}
+        tracks = {}
+        try:
+            names = sorted(os.listdir(folder))
+        except OSError:
+            return {}
+        for entry in names:
+            if not entry.lower().endswith(MMM_AUDIO_EXTS):
+                continue
+            match = re.match(r"\s*(\d+)", entry)
+            if not match:
+                continue
+            number = int(match.group(1))
+            if 1 <= number <= 99 and number not in tracks:
+                tracks[number] = os.path.join(folder, entry)
+        return tracks
+
+    def mmm_cd_track(number):
+        if not persistent.use_cd_music:
+            return None
+        return mmm_scan_cd(persistent.cd_folder).get(number)
+
+    def mmm_play_bgm(bgm_id, intro=None, loop=None):
+        """Play a BGM id, from the CD folder when enabled (falls back to the render)."""
+        track = mmm_cd_track(bgm_id + 1)
+        if track:
+            renpy.music.play(track, channel="music", loop=True, fadeout=0.5, fadein=0.5)
+            return
+        if intro and loop:
+            renpy.music.play("assets/bgm/" + intro, channel="music", fadeout=0.5, fadein=0.5)
+            renpy.music.queue("assets/bgm/" + loop, channel="music", loop=True)
+            return
+        name = BGM_FILES.get(bgm_id)
+        if name:
+            renpy.music.play("assets/bgm/" + name, channel="music", loop=True,
+                             fadeout=0.5, fadein=0.5)
+
+    def mmm_play_song(kind):
+        """Play the OP ('op') or the ED ('ed'), from the CD folder when enabled."""
+        track = mmm_cd_track(1 if kind == "op" else 32)
+        if track:
+            renpy.music.play(track, channel="music", loop=True, fadein=1.0)
+            return
+        name = "op_bug.ogg" if kind == "op" else "ed_song.ogg"
+        renpy.music.play("assets/bgm/" + name, channel="music", loop=True, fadein=1.0)
+
+    def mmm_list_dirs(path):
+        try:
+            return sorted(
+                entry for entry in os.listdir(path)
+                if not entry.startswith(".") and os.path.isdir(os.path.join(path, entry))
+            )
+        except OSError:
+            return []
+
+    def mmm_default_folder():
+        home = os.path.expanduser("~")
+        return home if os.path.isdir(home) else "."
 
     def mark_cg_seen(cg_id):
         seen = persistent.seen_cgs
@@ -448,7 +531,7 @@ screen music_room():
                 draggable True
                 for bgm_id in sorted(BGM_FILES):
                     button:
-                        action Play("music", "assets/bgm/" + BGM_FILES[bgm_id])
+                        action Function(mmm_play_bgm, bgm_id)
                         xsize 588
                         padding (8, 3)
                         background None
@@ -474,7 +557,7 @@ screen preferences():
         ysize 470
         padding (18, 14)
         vbox:
-            spacing 8
+            spacing 5
             text "Settings" style "menu_label"
             grid 2 6:
                 xfill True
@@ -511,10 +594,53 @@ screen preferences():
                 textbutton "Skip unseen" action Preference("skip", "toggle") style "menu_button"
                 textbutton "Skip after choices" action Preference("after choices", "toggle") style "menu_button"
                 textbutton "Skip transitions" action InvertSelected(Preference("transitions", "toggle")) style "menu_button"
+            text "Music source" style "menu_label" size 20
+            hbox:
+                spacing 10
+                textbutton ("CD soundtrack: " + ("On" if persistent.use_cd_music else "Off")) action SetField(persistent, "use_cd_music", not persistent.use_cd_music) style "menu_button"
+                textbutton "Choose folder" action Show("cd_folder_browser") style "menu_button"
+                if persistent.cd_folder:
+                    textbutton "Clear" action SetField(persistent, "cd_folder", "") style "menu_button"
+            text ("CD folder: %s  (%d tracks)" % (persistent.cd_folder or "not set", len(mmm_scan_cd(persistent.cd_folder)))) size 12 xmaximum 584
             hbox:
                 spacing 12
                 textbutton "Fullscreen" action Preference("display", "toggle") style "menu_button"
                 textbutton "Return" action Hide("preferences") style "menu_button" activate_sound "assets/se/menu_close.ogg"
+
+
+screen cd_folder_browser():
+    modal True
+    key "game_menu" action Hide("cd_folder_browser")
+    default path = persistent.cd_folder or mmm_default_folder()
+
+    $ folders = mmm_list_dirs(path)
+    $ found = len(mmm_scan_cd(path))
+
+    frame:
+        background "#000000cc"
+        xalign 0.5
+        yalign 0.5
+        xsize 620
+        ysize 430
+        padding (16, 12)
+        vbox:
+            spacing 6
+            text "Choose the soundtrack folder" style "menu_label" size 20
+            text path size 13 xmaximum 584
+            text ("%d audio track(s) in this folder" % found) size 13
+            viewport:
+                ysize 270
+                scrollbars "vertical"
+                mousewheel True
+                vbox:
+                    spacing 1
+                    textbutton ".. (up)" action SetScreenVariable("path", os.path.dirname(path) or path) style "menu_button"
+                    for folder in folders:
+                        textbutton folder action SetScreenVariable("path", os.path.join(path, folder)) style "menu_button"
+            hbox:
+                spacing 12
+                textbutton "Use this folder" action [SetField(persistent, "cd_folder", path), Hide("cd_folder_browser")] style "menu_button"
+                textbutton "Cancel" action Hide("cd_folder_browser") style "menu_button" activate_sound "assets/se/menu_close.ogg"
 
 
 screen say(who, what):

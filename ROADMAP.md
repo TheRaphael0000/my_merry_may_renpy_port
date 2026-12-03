@@ -28,7 +28,10 @@ except the title screen, pause shell and load/save layout in M5/M8.
       intro/loop points.
 - [x] Main-menu music: BGM id 1, "Spring colors" (the game's main theme).
 - [x] Music player screen (main and pause menus) to audition all 30 tracks,
-      using the game's own track names.
+      using the game's own track names; the OP (31) and ED (32) are listed too.
+- [x] Optional official-CD soundtrack: Settings -> Music source can point at a
+      folder of the *Sound Collection* (01 = OP, 02..31 = BGM, 32 = ED) and be
+      toggled on/off at any time; playback falls back to the rendered tracks.
 - [x] Original-style load/save menu: pink/blue lattice, file detail panel,
       8 slots per page and page navigation.
 - [x] Original-style title screen (Press Start, logo, A240/A241 movie attract)

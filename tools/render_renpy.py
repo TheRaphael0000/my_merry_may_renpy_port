@@ -652,8 +652,8 @@ def render(
             video_id = (node.get("operands") or [None])[0]
             if video_id in (0x240, 0x241):
                 # The opening clip is silent; the original plays the CD-XA OP
-                # song (A982) under it.
-                lines.append('    play music "assets/bgm/op_bug.ogg"')
+                # song (A982) under it (the CD folder version when enabled).
+                lines.append('    $ mmm_play_song("op")')
                 lines.append(
                     f'    $ renpy.movie_cutscene("assets/video/title_{video_id:03x}.mpg", stop_music=False)'
                 )
@@ -944,10 +944,11 @@ def render(
             loop = entry.get("loop")
             if filename and bgm_id != current_bgm:
                 if intro and loop:
-                    lines.append(f'    play music "assets/bgm/{intro}" fadeout 0.5 fadein 0.5')
-                    lines.append(f'    queue music "assets/bgm/{loop}" loop')
+                    lines.append(
+                        f'    $ mmm_play_bgm({bgm_id}, "{intro}", "{loop}")'
+                    )
                 else:
-                    lines.append(f'    play music "assets/bgm/{filename}" loop fadeout 0.5 fadein 0.5')
+                    lines.append(f'    $ mmm_play_bgm({bgm_id})')
                 current_bgm = bgm_id
             elif not filename:
                 lines.append(f"    # bgm {bgm_id} not rendered")
