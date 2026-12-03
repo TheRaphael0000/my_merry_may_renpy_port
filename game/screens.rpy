@@ -163,6 +163,15 @@ init python:
             alpha=alpha,
         )
 
+    def bgm_display_name():
+        """Name of the track on the music channel (the raw file path is long)."""
+        track = renpy.music.get_playing("music") or ""
+        base = track.rsplit("/", 1)[-1]
+        for bgm_id, file_name in BGM_FILES.items():
+            if file_name == base:
+                return BGM_NAMES.get(bgm_id, file_name)
+        return base or "—"
+
     def mark_cg_seen(cg_id):
         seen = persistent.seen_cgs
         if seen is None:
@@ -416,13 +425,14 @@ screen music_room():
         background "#000000cc"
         xalign 0.5
         yalign 0.5
-        xsize 640
+        xsize 620
         ysize 460
         padding (16, 12)
         vbox:
             spacing 6
             text "Music" style "menu_label"
-            text "Playing: [renpy.music.get_playing('music') or '—']" size 15 xmaximum 600
+            $ now_playing = bgm_display_name()
+            text ("Playing: " + now_playing) size 15 xmaximum 588
             vpgrid:
                 cols 1
                 ysize 330
@@ -434,7 +444,7 @@ screen music_room():
                         spacing 10
                         ysize 24
                         textbutton "Play" action Play("music", "assets/bgm/" + BGM_FILES[bgm_id]) style "menu_button" xsize 74
-                        text BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) size 16 xsize 524 yalign 0.5 layout "nobreak"
+                        text BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) size 16 xsize 492 yalign 0.5
             hbox:
                 spacing 12
                 textbutton "Stop" action Stop("music") style "menu_button"
