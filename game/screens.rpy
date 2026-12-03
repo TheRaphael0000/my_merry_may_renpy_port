@@ -614,6 +614,8 @@ style music_row_button is menu_button:
 style music_source_button is menu_button:
     xsize 96
     padding (6, 3)
+    background None
+    hover_background Solid("#f0a0c833")
 
 
 transform title_blink:
@@ -874,8 +876,8 @@ screen music_room():
                         hbox:
                             spacing 4
                             textbutton BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) action Function(mmm_play_bgm, bgm_id) style "music_row_button" text_size 16 text_color "#ffffff" text_hover_color "#f0a0c8"
-                            textbutton "MIDI" action Function(mmm_play_bgm_source, bgm_id, "midi") style "music_source_button" text_size 14
-                            textbutton "CD" action Function(mmm_play_bgm_source, bgm_id, "cd") sensitive bool(cd_file) style "music_source_button" text_size 14
+                            textbutton "MIDI" action Function(mmm_play_bgm_source, bgm_id, "midi") style "music_source_button" text_size 14 text_color "#ffffff" text_hover_color "#f0a0c8"
+                            textbutton "CD" action Function(mmm_play_bgm_source, bgm_id, "cd") sensitive bool(cd_file) style "music_source_button" text_size 14 text_color "#ffffff" text_hover_color "#f0a0c8"
                     else:
                         button:
                             action Function(mmm_play_bgm, bgm_id)
