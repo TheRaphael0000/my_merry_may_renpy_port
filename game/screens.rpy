@@ -164,13 +164,19 @@ init python:
         )
 
     def bgm_display_name():
-        """Name of the track on the music channel (the raw file path is long)."""
+        """Gallery title of the track on the music channel (never a file path)."""
         track = renpy.music.get_playing("music") or ""
+        if not track:
+            return "—"
         base = track.rsplit("/", 1)[-1]
         for bgm_id, file_name in BGM_FILES.items():
             if file_name == base:
-                return BGM_NAMES.get(bgm_id, file_name)
-        return base or "—"
+                return BGM_NAMES.get(bgm_id, "Track %d" % bgm_id)
+        # Scene playback uses the intro/loop splits (bgm_003_intro.ogg, ...).
+        for bgm_id in BGM_FILES:
+            if base.startswith("bgm_%03d" % bgm_id):
+                return BGM_NAMES.get(bgm_id, "Track %d" % bgm_id)
+        return "—"
 
     def mark_cg_seen(cg_id):
         seen = persistent.seen_cgs
@@ -435,16 +441,21 @@ screen music_room():
             text ("Playing: " + now_playing) size 15 xmaximum 588
             vpgrid:
                 cols 1
+                xsize 588
                 ysize 330
-                spacing 4
+                spacing 2
                 mousewheel True
                 draggable True
                 for bgm_id in sorted(BGM_FILES):
-                    hbox:
-                        spacing 10
-                        ysize 24
-                        textbutton "Play" action Play("music", "assets/bgm/" + BGM_FILES[bgm_id]) style "menu_button" xsize 74
-                        text BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) size 16 xsize 492 yalign 0.5
+                    button:
+                        action Play("music", "assets/bgm/" + BGM_FILES[bgm_id])
+                        xsize 588
+                        padding (8, 3)
+                        background None
+                        hover_background Solid("#f0a0c833")
+                        hbox:
+                            spacing 8
+                            text BGM_NAMES.get(bgm_id, "Track %d" % bgm_id) size 16 color "#ffffff" hover_color "#f0a0c8" yalign 0.5
             hbox:
                 spacing 12
                 textbutton "Stop" action Stop("music") style "menu_button"
