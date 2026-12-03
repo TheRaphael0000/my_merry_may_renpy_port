@@ -129,6 +129,51 @@ init python:
     import re
     import time
 
+    # Arrow-key focus wraps in every menu: Down on the last row focuses the
+    # first, Up on the first focuses the last.  Ren'Py's focus_nearest does
+    # nothing at the edges, so we take over the key handler for that case and
+    # pick the nearest column on the opposite edge.
+    import renpy.display.focus as _mmm_focus
+
+    if not getattr(_mmm_focus, "_mmm_wrap_installed", False):
+        _mmm_focus._mmm_wrap_installed = True
+        _mmm_original_key_handler = _mmm_focus.key_handler
+
+        def _mmm_edge_focus(direction):
+            entries = [
+                f for f in _mmm_focus.focus_list
+                if f.x is not None and f.x is not False
+                and f.widget.style.keyboard_focus
+            ]
+            if not entries:
+                return None
+            current = _mmm_focus.get_focused()
+            current_entry = next((f for f in entries if f.widget is current), None)
+            if direction > 0:
+                edge = min(f.y for f in entries)
+            else:
+                edge = max(f.y for f in entries)
+            row = [f for f in entries if abs(f.y - edge) <= 2]
+            if current_entry is not None:
+                cx = current_entry.x + current_entry.w / 2.0
+                row.sort(key=lambda f: abs(f.x + f.w / 2.0 - cx))
+            return _mmm_focus.change_focus(row[0]) if row else None
+
+        def _mmm_wrapping_key_handler(ev):
+            before = _mmm_focus.get_focused()
+            handled = _mmm_original_key_handler(ev)
+            after = _mmm_focus.get_focused()
+            if handled or before is not after:
+                return handled
+            map_event = renpy.display.behavior.map_event
+            if map_event(ev, "focus_down"):
+                return _mmm_edge_focus(1)
+            if map_event(ev, "focus_up"):
+                return _mmm_edge_focus(-1)
+            return handled
+
+        _mmm_focus.key_handler = _mmm_wrapping_key_handler
+
     # The original game's default window colour is Blue.  One-time migration
     # for installs that already stored the old Black default.
     if (getattr(persistent, "textbox_theme", 0) or 0) < 2:

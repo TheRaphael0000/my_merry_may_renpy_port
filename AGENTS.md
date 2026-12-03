@@ -290,6 +290,14 @@ All eight programmes (O0..O7) decode and render end to end.
   are one-shot SE banks (one VAG tone each). `tools/se_script_extract.py`
   renders the ids the scenes use to `se_<id>.ogg`, and the renderer emits
   `play sound` / `stop sound` (`op 0x42`).
+- **Music-room SE (2026-12-03):** the gallery is silent (no move/press/close
+  sounds) so it doesn't fight the track being auditioned; every other menu keeps
+  the normal SEs.
+- **Arrow-key wrap (2026-12-03):** `screens.rpy` wraps `renpy.display.focus.key_handler`
+  so Up on the first focusable row jumps to the bottom-most row and Down on the
+  last jumps to the top (same column where possible). This applies to every
+  menu: title, submenus, pause, confirmations, settings, load/save, gallery and
+  the music room.
 - **Main menu (2026-12-01):** after Press Start the menu is drawn directly over
   the title art: New Game, Continue (Load / Quick Load / Short Cut), Extra
   (Gallery / Music), Settings. Focused rows turn pink with a white-outlined
