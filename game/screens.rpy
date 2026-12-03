@@ -742,6 +742,7 @@ screen main_menu():
                 color "#f6c8de"
                 outlines [(3, "#ffffff", 0, 0)]
                 at title_blink
+            key "input_enter" action [Play("sound", "assets/se/title_start.ogg"), SetScreenVariable("started", True), Function(_mmm_clear_focus)]
             button:
                 xfill True
                 yfill True

@@ -297,7 +297,10 @@ All eight programmes (O0..O7) decode and render end to end.
   so Up on the first focusable row jumps to the bottom-most row and Down on the
   last jumps to the top (same column where possible). This applies to every
   menu: title, submenus, pause, confirmations, settings, load/save, gallery and
-  the music room.
+  the music room. Menu screens also clear the keyboard focus on `show`, so the
+  first arrow press always starts from the newly opened screen rather than the
+  parent button that was clicked; the title/submenu/choice highlight variables
+  start at -1 so that first press is visible.
 - **Main menu (2026-12-01):** after Press Start the menu is drawn directly over
   the title art: New Game, Continue (Load / Quick Load / Short Cut), Extra
   (Gallery / Music), Settings. Focused rows turn pink with a white-outlined
