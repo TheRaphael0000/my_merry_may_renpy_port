@@ -164,6 +164,48 @@ def extract_kid_logo(iso_path: Path, out_png: Path) -> None:
     print(f"KID logo -> {out_png}")
 
 
+def extract_xa_song(iso_path: Path, name: str, out_ogg: Path) -> None:
+    """Decode a standalone CD-XA music stream (A982 = OP, A983 = ED) to OGG."""
+    import struct
+    import tempfile
+    import wave
+    from array import array
+
+    from voice_extract import decode_xa, to_ogg
+
+    with ISO9660(iso_path) as iso:
+        entries = {e.path.upper(): e for e in iso.list_files()}
+        entry = entries.get(name.upper())
+        if entry is None:
+            print(f"music stream {name} not found; skipping")
+            return
+        header = iso.read_file(entry, 0, 0x20)
+        if header[:4] != b"\xb3\x0e\x00\x00":
+            print(f"music stream {name} is not CD-XA; skipping")
+            return
+        sectors = struct.unpack_from("<I", header, 4)[0]
+        blob = iso.read_file(entry, 0, min(entry.size, sectors * 2048))
+
+    pcm = decode_xa(blob[0x20:])
+    if not pcm:
+        print(f"music stream {name} decoded to nothing; skipping")
+        return
+
+    out_ogg.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = Path(tmp) / "song.wav"
+        with wave.open(str(wav), "wb") as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(44100)
+            handle.writeframes(array("h", pcm).tobytes())
+        if not to_ogg(wav, out_ogg):
+            print(f"music stream {name}: ffmpeg not available; keeping WAV")
+            shutil.copy2(wav, out_ogg.with_suffix(".wav"))
+            return
+    print(f"music stream {name} -> {out_ogg} ({len(pcm) / 44100:.1f} s)")
+
+
 def extract_title_movies(iso_path: Path, out_dir: Path) -> None:
     """Copy the original title/opening movies A240 and A241."""
     with ISO9660(iso_path) as iso:
@@ -550,6 +592,16 @@ def main() -> None:
     # their cursor/confirm sounds even with --reuse-assets.
     run_script(TOOLS / "se_extract.py", "--iso", iso, "--out", work / "converted" / "se")
 
+    # Scripted SEs (op 0x41/0x49) index vab_data entries 31..160, each a tiny
+    # VAB bank with one VAG tone.  Render the used ones.
+    if scenes_dir.exists():
+        run_script(
+            TOOLS / "se_script_extract.py",
+            "--iso", iso, "--elf", elf,
+            "--scenes-dir", scenes_dir,
+            "--out", work / "converted" / "se_script",
+        )
+
     # Rebuild the lip-sync envelopes from the voice manifest (cheap, and old
     # work dirs may predate them).
     voice_manifest = work / "converted" / "voice" / "manifest.json"
@@ -572,6 +624,7 @@ def main() -> None:
         manifests.append(("--voice-manifest", work / "converted" / "voice" / "manifest.json"))
     if not args.skip_bgm:
         manifests.append(("--bgm-manifest", work / "converted" / "bgm" / "manifest.json"))
+    manifests.append(("--se-manifest", work / "converted" / "se_script" / "manifest.json"))
     for p in programs:
         cmd: list[object] = [
             TOOLS / "build_game.py",
@@ -603,9 +656,12 @@ def main() -> None:
     if not args.skip_bgm:
         n_bgm = copy_assets(work / "converted" / "bgm", game / "assets" / "bgm", "*.ogg")
     n_se = copy_assets(work / "converted" / "se", game / "assets" / "se", "*.ogg")
+    n_se += copy_assets(work / "converted" / "se_script", game / "assets" / "se", "*.ogg")
     extract_menu_backdrop(iso, game / "assets" / "images" / "menu" / "menu_bg.png")
     extract_title_logo(iso, game / "assets" / "images" / "title" / "title_logo.png")
     extract_kid_logo(iso, game / "assets" / "images" / "title" / "kid_logo.png")
+    extract_xa_song(iso, "A980\\A982.", game / "assets" / "bgm" / "op_bug.ogg")
+    extract_xa_song(iso, "A980\\A983.", game / "assets" / "bgm" / "ed_song.ogg")
     extract_title_movies(iso, game / "assets" / "video")
     write_textbox_frames(game / "assets" / "images" / "menu")
     write_choice_frames(iso, game / "assets" / "images" / "menu")

@@ -258,6 +258,22 @@ All eight programmes (O0..O7) decode and render end to end.
 - **BGM loops (2026-12-01):** `render_bgm.py` now writes `bgm_XXX_intro.ogg`
   and `bgm_XXX_loop.ogg` from the CSL loop markers, and scene playback does
   `play music intro` + `queue music loop`, so the intro is no longer repeated.
+- **OP/ED audio (2026-12-03):** the opening song ("31. BUG? (Vocal: Aji*Coro)")
+  is a standalone CD-XA stream, not an IECS track: `A980\A982.` (1286 sectors,
+  104.5 s at 44.1 kHz). `build.py` decodes it to `assets/bgm/op_bug.ogg` and the
+  renderer plays it under the chapter-1 opening cutscene
+  (`movie_cutscene(..., stop_music=False)`, then stops it). The same song is
+  gallery entry 31; `A980\A983.` is the 230 s ending song (not yet wired).
+- **CD reference mastering (2026-12-03):** the official *Sound Collection* is in
+  `work/` (not shipped). Comparing band energies against "Spring colors", the
+  synth output was ~2.5 dB shy in the sub-bass and ~3 dB shy above 2 kHz, so
+  `render_bgm.master_eq` applies gentle low/high shelves before peak
+  normalisation.
+- **Script sound effects (2026-12-03):** `op 0x41`/`0x49` (`oscrSeSta`) pass
+  their first operand to `vab_set2`, which indexes `vab_data`; entries 31..160
+  are one-shot SE banks (one VAG tone each). `tools/se_script_extract.py`
+  renders the ids the scenes use to `se_<id>.ogg`, and the renderer emits
+  `play sound` / `stop sound` (`op 0x42`).
 - **Main menu (2026-12-01):** after Press Start the menu is drawn directly over
   the title art: New Game, Continue (Load / Quick Load / Short Cut), Extra
   (Gallery / Music), Settings. Focused rows turn pink with a white-outlined

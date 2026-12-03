@@ -18,6 +18,23 @@ label splashscreen:
     hide kid_logo
     return
 
+# Route ending: the script VM's Eos with a non-zero operand.  The original
+# plays the CD-XA ending song over the staff roll; the staff text is not in the
+# ISO, so the port shows the KID logo over the song and waits for a click.
+label mmm_ending:
+    stop sound
+    stop music fadeout 1.0
+    scene black with Dissolve(1.2)
+    $ renpy.pause(0.5, hard=True)
+    play music "assets/bgm/ed_song.ogg" fadein 1.0
+    show kid_logo at truecenter with Dissolve(2.0)
+    $ persistent.game_cleared = True
+    $ renpy.save_persistent()
+    $ renpy.pause()
+    hide kid_logo with Dissolve(1.0)
+    stop music fadeout 3.0
+    return
+
 label start:
     # Drop the main-menu theme; the scene plays its own BGM.
     stop music fadeout 0.5

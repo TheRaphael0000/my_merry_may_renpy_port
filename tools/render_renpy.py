@@ -200,11 +200,13 @@ def render(
     bgm_manifest: dict[str, dict] | None = None,
     sprite_identity: dict[int, int] | None = None,
     name_identity: dict[str, int] | None = None,
+    se_manifest: dict[str, dict] | None = None,
 ) -> str:
     manifest = cg_manifest or {}
     char_available = set((char_manifest or {}).keys())
     voice_available = set((voice_manifest or {}).keys())
     bgm_files = {int(k): v.get("file") for k, v in (bgm_manifest or {}).items()}
+    se_available = set((se_manifest or {}).keys())
     used: dict[str, str] = {}
     nodes = scene.get("nodes", [])
     sprite_identity = sprite_identity or {}
@@ -626,10 +628,36 @@ def render(
             i += 1
             continue
 
+        if op in (0x41, 0x49):  # SeSta: start a scripted sound effect
+            se_id = (node.get("operands") or [None])[0]
+            if isinstance(se_id, int) and str(se_id) in se_available:
+                lines.append(f'    play sound "assets/se/se_{se_id:03d}.ogg"')
+            i += 1
+            continue
+
+        if op == 0x42:  # SeStp
+            lines.append("    stop sound")
+            i += 1
+            continue
+
+        if op == 0x61:  # Eos: a non-zero operand marks a route ending
+            operand = (node.get("operands") or [0])[0]
+            if operand:
+                lines.append("    call mmm_ending")
+                lines.append("    return")
+            i += 1
+            continue
+
         if op == 0x3A:  # MoviePlay
             video_id = (node.get("operands") or [None])[0]
             if video_id in (0x240, 0x241):
-                lines.append(f'    $ renpy.movie_cutscene("assets/video/title_{video_id:03x}.mpg")')
+                # The opening clip is silent; the original plays the CD-XA OP
+                # song (A982) under it.
+                lines.append('    play music "assets/bgm/op_bug.ogg"')
+                lines.append(
+                    f'    $ renpy.movie_cutscene("assets/video/title_{video_id:03x}.mpg", stop_music=False)'
+                )
+                lines.append("    stop music")
             else:
                 lines.append(f"    # movie {video_id} not extracted")
             i += 1
@@ -1012,6 +1040,7 @@ def main() -> None:
     parser.add_argument("--char-manifest", type=Path, help="manifest from tools/sprite_compose.py")
     parser.add_argument("--voice-manifest", type=Path, help="manifest from tools/voice_extract.py")
     parser.add_argument("--bgm-manifest", type=Path, help="manifest from tools/render_bgm.py")
+    parser.add_argument("--se-manifest", type=Path, help="manifest from tools/se_script_extract.py")
     parser.add_argument("--images-out", type=Path, help="optional images .rpy path")
     parser.add_argument("--cg-subdir", default="assets/images/cg", help="image path prefix in game/")
     parser.add_argument("--char-subdir", default="assets/images/characters", help="character path prefix in game/")
@@ -1030,10 +1059,14 @@ def main() -> None:
     bgm_manifest = None
     if args.bgm_manifest and args.bgm_manifest.exists():
         bgm_manifest = json.loads(args.bgm_manifest.read_text(encoding="utf-8"))
+    se_manifest = None
+    if args.se_manifest and args.se_manifest.exists():
+        se_manifest = json.loads(args.se_manifest.read_text(encoding="utf-8"))
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(
-        render(scene, args.label, manifest, char_manifest, voice_manifest, bgm_manifest),
+        render(scene, args.label, manifest, char_manifest, voice_manifest, bgm_manifest,
+               se_manifest=se_manifest),
         encoding="utf-8",
     )
     if args.characters_out:

@@ -293,9 +293,14 @@ ignores (the original's "movements"), using the ISO opcodes:
       the sprite. Find the triggering sprite/effect and reproduce it.
 - [x] Movies (op 0x3A): play the original A240/A241 clip with
       `renpy.movie_cutscene` (the opening uses A241).
-- [ ] The opening movie is silent: the MPEG clips have no audio stream. Find
-      the BGM/OP track the original plays alongside op 0x3A and start it under
-      the cutscene (currently `movie_cutscene` stops the music).
+- [x] The opening movie is silent: the MPEG clips have no audio stream. The
+      original plays the CD-XA OP song, which lives in `A980\A982.` (104.5 s,
+      44.1 kHz); `build.py` decodes it to `assets/bgm/op_bug.ogg` and the
+      renderer plays it under the 0x3A cutscene (`movie_cutscene(...,
+      stop_music=False)`, then stops it).
+- [x] Scripted sound effects: `op 0x41`/`0x49` index the `vab_data` SE banks
+      (31..160); `tools/se_script_extract.py` renders the used ones and the
+      scenes emit `play sound` / `stop sound`.
 - [ ] Verify other movie ids/cancellation and scene restore if more clips are
       found.
 - [ ] Title animation (see M5) and the menu transition motion.

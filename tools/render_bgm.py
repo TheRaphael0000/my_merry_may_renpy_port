@@ -56,6 +56,28 @@ def file_name(number: int) -> str:
     return f"A{number & 0xFFE0:03X}\\A{number:03X}."
 
 
+def master_eq(pcm: np.ndarray, sample_rate: int) -> np.ndarray:
+    """Gentle tonal match to the official CD release.
+
+    Measured against the CD (``Spring colors``): the raw synth output is about
+    2.5 dB shy in the sub-bass and 3 dB shy above ~2 kHz, so a pair of smooth
+    shelves closes most of the gap without changing the arrangement.
+    """
+    if not len(pcm):
+        return pcm
+
+    channels = pcm if pcm.ndim == 2 else pcm[:, None]
+    out = np.empty_like(channels, dtype=np.float64)
+    freqs = np.fft.rfftfreq(len(channels), 1.0 / sample_rate)
+    low = 1.0 + (10 ** (2.5 / 20.0) - 1.0) * np.clip((200.0 - freqs) / 120.0, 0.0, 1.0)
+    high = 1.0 + (10 ** (3.0 / 20.0) - 1.0) * np.clip((freqs - 2000.0) / 4000.0, 0.0, 1.0)
+    curve = low * high
+    for index in range(channels.shape[1]):
+        spec = np.fft.rfft(channels[:, index])
+        out[:, index] = np.fft.irfft(spec * curve, n=channels.shape[0])
+    return out if pcm.ndim == 2 else out[:, 0]
+
+
 def render_one(hd: bytes, sq: bytes, bd: bytes, sample_rate: int) -> tuple[np.ndarray, dict]:
     bank = parse_hd(hd)
     sequences = parse_sq(sq)
@@ -64,7 +86,7 @@ def render_one(hd: bytes, sq: bytes, bd: bytes, sample_rate: int) -> tuple[np.nd
     sequence = sequences[0]
     stop = sequence.loop_end_tick or sequence.last_tick
     synth = Synth(bank, bd, sample_rate)
-    pcm = synth.render(sequence, stop_tick=stop)
+    pcm = master_eq(synth.render(sequence, stop_tick=stop), sample_rate)
     end_seconds = 0.0
     if sequence.loop_end_tick is not None:
         ticks = sequence.ticks_per_quarter

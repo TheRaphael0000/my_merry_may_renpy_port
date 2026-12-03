@@ -87,6 +87,7 @@ def main() -> None:
     parser.add_argument("--char-manifest", type=Path)
     parser.add_argument("--voice-manifest", type=Path)
     parser.add_argument("--bgm-manifest", type=Path)
+    parser.add_argument("--se-manifest", type=Path)
     parser.add_argument("--program", type=int, default=1)
     parser.add_argument("--blocks", default="0", help="e.g. 0-17 or 0,3,5")
     parser.add_argument("--game", type=Path, default=Path("game"))
@@ -111,6 +112,9 @@ def main() -> None:
     bgm_manifest = None
     if args.bgm_manifest and args.bgm_manifest.exists():
         bgm_manifest = json.loads(args.bgm_manifest.read_text(encoding="utf-8"))
+    se_manifest = None
+    if args.se_manifest and args.se_manifest.exists():
+        se_manifest = json.loads(args.se_manifest.read_text(encoding="utf-8"))
 
     script_dir = args.game / "script"
     script_dir.mkdir(parents=True, exist_ok=True)
@@ -165,6 +169,7 @@ def main() -> None:
                     bgm_manifest,
                     sprite_identity,
                     name_identity,
+                    se_manifest=se_manifest,
                 ),
                 encoding="utf-8",
             )
@@ -221,18 +226,30 @@ def main() -> None:
         raw_names = elf.read_vaddr(0x2FBA60, 12 * 40)
         for i in range(40):
             ident, ptr, _length = struct.unpack_from("<III", raw_names, i * 12)
-            if ident < 1 or ident > 100:
-                break
-            text = elf.read_vaddr(ptr, 96).split(b"\x00")[0]
+            if not ptr:
+                continue
             try:
+                text = elf.read_vaddr(ptr, 96).split(b"\x00")[0]
                 text = text.decode("cp932")
-            except UnicodeDecodeError:
+            except (KeyError, UnicodeDecodeError):
                 continue
             name = unicodedata.normalize("NFKC", text).strip()
-            bgm_names[ident] = re.sub(r"^(\d+)\.", r"\1. ", name)
+            # The gallery ids are the leading track numbers.  The last entry
+            # (the OP, "31. BUG?") stores 0x20000 in the id field, so trust
+            # the title instead of the field.
+            match = re.match(r"\s*(\d+)\.", name)
+            if not match:
+                continue
+            ident = int(match.group(1))
+            if ident < 1 or ident > 100:
+                continue
+            bgm_names[ident] = re.sub(r"^(\d+)\.\s*", r"\1. ", name)
     except KeyError:
         pass
     bgm_files = {int(k): v.get("file", "") for k, v in (bgm_manifest or {}).items()}
+    # The OP ("BUG?") is a CD-XA stream (A982), not an IECS track; build.py
+    # extracts it next to the rendered BGM.
+    bgm_files[31] = "op_bug.ogg"
     (script_dir / "bgm.rpy").write_text(
         "# Generated: BGM gallery names and rendered files.\n"
         "define BGM_NAMES = %r\n"
