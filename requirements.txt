@@ -1,0 +1,14 @@
+# Python packages needed by the extraction/conversion tools and build.py.
+# Python 3.13+ is required. ffmpeg/ffprobe must be on PATH; the Ren'Py 8.6.2
+# SDK is needed to run and package the game (it is not a pip package).
+#
+#   python -m pip install -r requirements.txt
+
+# Image decoding/composition (TIM2, ogdt, backgrounds, sprites, UI frames).
+Pillow>=10
+
+# PCM synthesis and mixing (IECS BGM, sound effects, voice/sprite processing).
+numpy>=1.26
+
+# Only used by tools/mips_disasm.py (ELF disassembly for reverse engineering).
+capstone>=5

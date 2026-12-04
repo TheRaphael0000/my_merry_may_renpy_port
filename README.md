@@ -45,6 +45,8 @@ remain © KID and the respective rightsholders.
 ## Requirements
 
 - Python 3.13 (`python`) and `ffmpeg` on `PATH`
+- Python packages: `python -m pip install -r requirements.txt` (Pillow, numpy,
+  capstone)
 - The Ren'Py **8.6.2** SDK
 - The **English-patched ISO** from
   [pwnkyderedere/mmm-english-patch](https://github.com/pwnkyderedere/mmm-english-patch)
