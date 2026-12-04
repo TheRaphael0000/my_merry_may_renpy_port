@@ -70,3 +70,28 @@ python build.py --iso path\to\MyMerryMay_EN.iso --build
 
 This extracts and converts everything from your ISO and packages a playable
 copy into `dist/`.
+
+## Using the official soundtrack CD
+
+The game's music is sequenced data (Sony CSL/IECS), and the build renders it to
+OGG with a software synthesiser. If you own the official **My Merry May Sound
+Collection** CD, you can use its tracks instead of the rendered versions:
+
+1. Settings → **Music source** → **Choose folder**, pick the folder that holds
+   the CD rip (FLAC, OGG/OPUS, MP3 or WAV).
+2. Toggle **CD soundtrack** on. The change applies immediately — the track that
+   is playing restarts from the CD version.
+3. Toggle it off (or press **Clear**) to return to the rendered music at any
+   time.
+
+Both CD editions are recognised automatically:
+
+| Edition | Track layout |
+| --- | --- |
+| 32-track (with the songs) | `01` = opening (BUG?), `02`–`31` = BGM 1–30, `32` = ending |
+| 30-track (BGM only) | `01`–`30` = BGM 1–30 |
+
+In the Music gallery each row gets **MIDI** and **CD** buttons so both versions
+can be auditioned; the CD button is disabled for tracks the chosen release does
+not contain, and missing files fall back to the rendered music. The CD itself is
+not shipped or required — without it, everything still plays from the disc data.
