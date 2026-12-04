@@ -65,11 +65,13 @@ Get-FileHash -Algorithm SHA1 path\to\MyMerryMay_EN.iso
 ## Build
 
 ```powershell
-python build.py --iso path\to\MyMerryMay_EN.iso --build
+python build.py --iso path\to\MyMerryMay_EN.iso --build --renpy path\to\renpy
 ```
 
 This extracts and converts everything from your ISO and packages a playable
-copy into `dist/`.
+copy into `dist/`. `--renpy` points at the Ren'Py executable (the SDK's
+`renpy.exe`); `build.py` uses it for `--lint`/`--run` and, with `--build`, the
+SDK launcher that packages the game.
 
 ## Using the official soundtrack CD
 
