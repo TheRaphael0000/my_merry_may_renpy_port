@@ -1,74 +1,72 @@
-# My Merry May - PC port (work in progress)
+# My Merry May - PC port
 
-A PC port of the PS2 visual novel **My Merry May** (KID, SLPS-251.92), built on
-[Ren'Py](https://www.renpy.org/). The source ISO is a **ROM-hack / fan modification**
-of KID's original game (likely an English fan translation), so the goal is a faithful
-port of *that hacked build*, driven by data extracted from the user's disc.
+A PC port of the PS2 visual novel **My Merry May** (KID), built on
+[Ren'Py](https://www.renpy.org/) and driven by data extracted from your own disc.
+This repository contains only code and documentation — no game assets.
 
-## Scope
+## What this is (and is not)
 
-Core gameplay plus simple menus: backgrounds, script, choices/branching, scene
-flow, character sprites, voicelines, and a **simple custom load/save menu** using
-ISO assets. The original game's complex menus are not recreated.
+This is a **port, not a 1:1 recompilation**. The original PS2 engine is not
+emulated: there is no MIPS interpreter, no GS rasteriser and no SPU2. Instead the
+build reads the data out of your disc — script text and opcodes, backgrounds,
+sprites, voices, sequenced BGM, sound effects, movies — and rebuilds the game on
+Ren'Py's engine, interpreting the script VM's commands in Python and Ren'Py
+statements.
 
-See [`ROADMAP.md`](ROADMAP.md) for current status and remaining work.
+The story, branches, choices and asset data come from the disc, but the
+presentation is a faithful *approximation*, not a cycle-accurate copy. Expect
+differences from the console in fonts, text metrics, transitions, motion timing,
+audio mix (the CSL BGM is re-synthesised, not emulated), menu behaviour, and
+details the port has not reconstructed yet (e.g. the ending staff roll). The goal
+is to make the game playable and recognisably the same, not to reproduce the PS2
+binary one-to-one.
 
-## Legal / distribution model
+## Screenshots
 
-This repository contains **only code and documentation**. Copyrighted game
-assets (images, music, voice, video and script text) are not committed. To
-build a playable copy, you must supply your own legally obtained copy of the
-game; the tools extract and convert assets locally.
+### Main menu
 
-## Layout
+![Main menu](docs/screenshots/main_menu.png)
 
-```
-tools/    Extraction, decoding and build utilities (Python 3.13+)
-docs/     Format notes, inventory, opcode map
-game/     Ren'Py project; game/assets/ is generated and gitignored
-work/     Extracted disc contents (gitignored)
-```
+### ADV dialogue
 
-## Quick start
+![ADV dialogue](docs/screenshots/ADV.png)
 
-Python 3.13 (`python`, not `py`; `&&` is invalid on this PowerShell). Use the
-Ren'Py **8.6.2** SDK; do not use the bundled `work/renpy-sdk` (Ren'Py 7.4.11).
-External tools: `ffmpeg` must be on `PATH` (voice OGG encoding).
+### NVL narration
+
+![NVL narration](docs/screenshots/NVL.png)
+
+### Choice selection
+
+![Choice selection](docs/screenshots/choice.png)
+
+Captured from a build using the author's own disc. All game art, audio and text
+remain © KID and the respective rightsholders.
+
+## Requirements
+
+- Python 3.13 (`python`) and `ffmpeg` on `PATH`
+- The Ren'Py **8.6.2** SDK
+- The **English-patched ISO** from
+  [pwnkyderedere/mmm-english-patch](https://github.com/pwnkyderedere/mmm-english-patch)
+  (patch `MyMerryMay_EN.bps` onto your own dump of the Japanese disc)
+
+The patched ISO is 1,742,536,704 bytes. Verify it before building:
+
+| Hash | Value |
+| --- | --- |
+| MD5 | `99e7fe8de60b20758178f45a06a957ee` |
+| SHA-1 | `6d697508ce87240dc8ab6cb2bcc71944beeadc00` |
+| SHA-256 | `a4b0cbeb41c58bf83e6be9f73b1e7c54286441f3c4da89c0f4804d7c7c0952c3` |
 
 ```powershell
-# build everything (minimum extraction, asset decode, scene generation, copy)
-python build.py --iso MyMerryMay_EN.iso
-
-# optional: run Ren'Py lint or launch, reusing the built assets
-python build.py --iso MyMerryMay_EN.iso --reuse-assets --lint
-python build.py --iso MyMerryMay_EN.iso --reuse-assets --run
-
-# package a distributable copy (Ren'Py SDK launcher required; writes dist/)
-python build.py --iso MyMerryMay_EN.iso --reuse-assets --build
-python build.py --iso MyMerryMay_EN.iso --reuse-assets --build --build-package pc
-
-# or launch/lint directly (finds the SDK via --renpy, RENPY_SDK, PATH,
-# or a sibling ../renpy-8.6.2-sdk)
-python start.py
-python start.py --lint
+Get-FileHash -Algorithm SHA1 path\to\MyMerryMay_EN.iso
 ```
 
-On Windows, `start.py --screen N` centres the game window on monitor `N`
-(`0` = primary, `1` = second, ...; default `1`) and ignores Ren'Py's saved
-window position, so it opens there every time. `build.py --run --screen N`
-uses the same launcher.
+## Build
 
-`build.py` defaults to programmes `0,1` (`O0` opening + `O1` story); use
-`--programs 0,1,2` to build more, `--skip-voices` to omit voices, and
-`--reuse-assets` to skip re-extraction on iterative builds. The individual
-converters under `tools/` remain available for debugging.
+```powershell
+python build.py --iso path\to\MyMerryMay_EN.iso --build
+```
 
-`--build` packages the finished project with Ren'Py's `distribute` command,
-using the launcher that ships with the SDK. It writes to `dist/` by default
-(`--build-dest DIR` to change it) and builds every platform package unless
-`--build-package` names one or more of `pc`, `win`, `linux`, `mac` or `market`.
-The packaged build contains the extracted assets, so keep it local unless you
-have the rights to distribute them.
-
-`game/script.rpy` jumps to `o0p0b00` (the real opening in `OLM\O0`). See `docs/`
-for the reverse-engineering notes behind each conversion.
+This extracts and converts everything from your ISO and packages a playable
+copy into `dist/`.
