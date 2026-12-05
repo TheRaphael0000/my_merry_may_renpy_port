@@ -389,6 +389,28 @@ def render(
             if follow.get("op") in (0x02, 0x2E, 0x40):
                 break
 
+    # A character display immediately followed by a fade-out is a staging
+    # preload for the next scene.  On the PS2 the CPS sprite load is async, so
+    # it is normally never seen; our pre-extracted PNG would otherwise pop in
+    # during the fade (e.g. Reu before the dining-room transition in o0p0b10).
+    prefade_displays: set[int] = set()
+    for idx, node in enumerate(nodes):
+        if node.get("kind") != "command" or node.get("op") != 0x04:
+            continue
+        for follow in nodes[idx + 1 : idx + 10]:
+            if follow.get("kind") == "text":
+                break
+            if follow.get("kind") != "command":
+                continue
+            follow_op = follow.get("op")
+            if follow_op in (0x0D, 0x13):
+                break
+            if follow_op == 0x43:
+                prefade_displays.add(idx)
+                break
+            if follow_op == 0x44:
+                break
+
     def note_sprite(cid: int, sprite: int) -> None:
         identity = sprite_identity.get(sprite)
         if identity is not None:
@@ -808,6 +830,11 @@ def render(
         if op == 0x04:  # show / update character expression
             sprite = node.get("sprite")
             char_id = node.get("char_id", -1)
+            if i in prefade_displays and char_id not in char_state:
+                # Preload for the next scene; the PS2 build would not have
+                # finished loading it before the fade.
+                i += 1
+                continue
             if sprite is not None and str(sprite) in char_available:
                 x_center = node.get("x_center") or 0
                 if x_center:
