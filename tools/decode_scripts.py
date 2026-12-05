@@ -47,7 +47,7 @@ OPCODE_LENGTHS: dict[int, int] = {
     0x2B: 1, 0x2C: 2, 0x2D: 2, 0x2E: 4, 0x2F: 2, 0x30: 4, 0x31: 4,
     0x32: 3, 0x33: 2, 0x34: 2, 0x35: 2, 0x36: 2, 0x37: 1, 0x38: 4, 0x39: 2,
     0x3A: 2, 0x3B: 2, 0x3C: 5, 0x3D: 4, 0x3E: 2, 0x3F: 4, 0x40: 6,
-    0x41: 3, 0x42: 1, 0x43: 3, 0x44: 2, 0x45: 1, 0x46: 2, 0x47: 7,
+    0x41: 3, 0x42: 1, 0x43: 3, 0x44: 2, 0x45: 5, 0x46: 2, 0x47: 7,
     0x48: 4, 0x49: 3, 0x4A: 2, 0x4B: 1, 0x4C: 6, 0x4D: 2, 0x4E: 6,
     0x4F: 4, 0x50: 2, 0x51: 2, 0x52: 3, 0x53: 1, 0x54: 3, 0x55: 4,
     0x56: 4, 0x57: 2, 0x58: 1, 0x59: 2, 0x5A: 8, 0x5B: 2, 0x5C: 3,
@@ -59,19 +59,20 @@ OPCODE_NAMES: dict[int, str] = {
     0x00: "SentakuWrite", 0x01: "SentakuDisp", 0x02: "BgFadeOn", 0x03: "BgFadeOff",
     0x04: "CharDispOn", 0x05: "CharDispOff", 0x06: "SetScript", 0x07: "TitleFlagManage",
     0x08: "LabelDef", 0x0D: "XA", 0x0F: "CgDisp", 0x10: "CgMove", 0x12: "XaStop",
-    0x13: "BgmPlay", 0x14: "BgmStop", 0x1E: "MendInit",
+    0x13: "BgmPlay", 0x14: "BgmStop", 0x15: "PlusEffect", 0x16: "PlusEffectCont",
+    0x1E: "MendInit",
     0x2C: "GotoLvl", 0x2D: "GetRnd", 0x2E: "BgDispEx", 0x2F: "MmmWait",
-    0x30: "IfMmm", 0x31: "BgUvAuto", 0x32: "Jnequ",
+    0x30: "IfMmm", 0x31: "BgUvAuto", 0x32: "Jnequ", 0x34: "FiltIn", 0x35: "FiltOut",
     0x37: "BgUvSave", 0x38: "ChrPos0Auto", 0x39: "ChrPosSave",
     0x3B: "Wait", 0x3C: "ViewBgChar", 0x3D: "ChrSclAuto", 0x3E: "ChrPri",
     0x3F: "ChrPos0", 0x40: "ChrDspw", 0x41: "SeSta", 0x42: "SeStp",
-    0x43: "FadeOut", 0x44: "FadeIn", 0x46: "ChrErsW", 0x47: "ChrDspt",
+    0x43: "FadeOut", 0x44: "FadeIn", 0x45: "ViewTR", 0x46: "ChrErsW", 0x47: "ChrDspt",
     0x48: "JEqu", 0x49: "SeSta2", 0x4A: "ChrCol", 0x4B: "TextSave", 0x4C: "EffQuaSta",
-    0x4E: "ChrDspEx", 0x4F: "CgDsp", 0x50: "VibMac", 0x51: "VoSta",
+    0x4D: "Qua", 0x4E: "ChrDspEx", 0x4F: "CgDsp", 0x50: "VibMac", 0x51: "VoSta",
     0x52: "VoPly", 0x53: "VoStp", 0x55: "Jlbig", 0x57: "ObjErs0",
     0x58: "XaEndCheck", 0x59: "ChrAnm0", 0x5A: "EffectMMM0", 0x5C: "ChrScln", 0x5D: "ChrScrnSave",
     0x5E: "QuickSave", 0x61: "Eos", 0x6C: "Label", 0x6D: "BgUvSet",
-    0x6E: "IfNotZero", 0x6F: "GotoLvl2", 0x70: "PlusEffect", 0x71: "IfZero",
+    0x6E: "IfNotZero", 0x6F: "GotoLvl2", 0x70: "PlusEffectStop", 0x71: "IfZero",
 }
 
 TEXT_RECORD_WORDS = 4
@@ -90,6 +91,27 @@ def is_pointer(word: int) -> bool:
     return 0x00100000 <= word < 0x80000000
 
 
+def command_length(data: bytes, pos: int, op: int) -> int | None:
+    """Words in a command, including the opcode.
+
+    Most opcodes have a fixed operand count.  ``0x4D Qua`` and
+    ``0x5A EffectMMM0`` select it from the first operand.
+    """
+    length = OPCODE_LENGTHS.get(op)
+    if length is None:
+        return None
+    if op == 0x4D and pos + 4 < len(data):
+        # Modes 2..4 also carry the character's x position.
+        return 3 if (read_word(data, pos + 4) >> 24) >= 2 else 2
+    if op == 0x5A and pos + 8 < len(data):
+        kind = read_word(data, pos + 8) & 0xFFFF
+        if kind == 4:
+            return 14
+        if kind == 5:
+            return 12
+    return length
+
+
 def looks_like_code(data: bytes, pos: int, end: int, steps: int = 6) -> bool:
     """Heuristic: does a plausible command stream start at ``pos``?
 
@@ -102,7 +124,7 @@ def looks_like_code(data: bytes, pos: int, end: int, steps: int = 6) -> bool:
             return False
         word = read_word(data, q)
         if is_opcode(word):
-            length = OPCODE_LENGTHS.get(word - OPCODE_BASE)
+            length = command_length(data, q, word - OPCODE_BASE)
             if length is None:
                 return False
             q += 4 * length
@@ -252,6 +274,56 @@ def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
         }
     if op == 0x59:  # ChrAnm0: lip-sync start/stop (already driven by voice)
         return {"anim": operands[0] if operands else 0}
+    if op == 0x03:  # BgFadeOff: end the background fade
+        return {"fade": operands[0]}
+    if op in (0x34, 0x35):  # FiltIn / FiltOut: mode + duration in frames
+        return {
+            "filter_mode": operands[0] >> 16,
+            "frames": (operands[0] & 0xFFFF) + 1,
+            "filter_in": op == 0x34,
+        }
+    if op == 0x45:  # ViewTR: camera transition to a target viewport
+        return {
+            "view_mode": operands[0],
+            "uv0": [operands[1] >> 16, operands[1] & 0xFFFF],
+            "uv1": [operands[2] >> 16, operands[2] & 0xFFFF],
+            "frames": operands[3] & 0xFFFF,
+        }
+    if op == 0x15:  # PlusEffect: start/stop an ambient light or rain overlay
+        return {
+            "effect_type": operands[0] & 0xFF,
+            "effect_mode": (operands[0] >> 8) & 0xFF,
+            "frames": s16(operands[1]),
+            "effect_flag": operands[2],
+        }
+    if op == 0x16:  # PlusEffect continuation (zero operands)
+        return {"effect_continue": True}
+    if op == 0x70:  # PlusEffect stop
+        return {"effect_stop": operands[0]}
+    if op == 0x4D:  # Qua: screen/character shake
+        return {
+            "qua_mode": operands[0] >> 24,
+            "qua_slot": operands[0] & 0xFFFF,
+            "qua_x": (operands[1] & 0xFFFF) if len(operands) > 1 else None,
+        }
+    if op == 0x4C:  # EffQuaSta: start a screen quake
+        packed = operands[2] if len(operands) > 2 else 0
+        return {
+            "qua_mode": (packed >> 16) & 0xFFFF,
+            "qua_frames": packed & 0xFFFF,
+        }
+    if op == 0x5A:  # EffectMMM0: rain or reflection/flare effect
+        return {
+            "effect_type": (operands[1] & 0xFFFF) if len(operands) > 1 else None,
+        }
+    if op == 0x54:  # Rrnd: random value / arithmetic for the card game
+        packed = operands[1] if len(operands) > 1 else 0
+        return {
+            "rnd_op": operands[0],
+            "rnd_target": (packed >> 16) & 0xFFFF,
+            "rnd_value": packed & 0xFFFF,
+            "rnd_var": (packed & 0x7FFF) if packed & 0x8000 else None,
+        }
     if op == 0x40:  # ChrDspw: sprite cut-in (mode, flags|sprite, x, y, slot)
         return {
             "mode": operands[0],
@@ -378,7 +450,7 @@ def decode_overlay(
 
         if is_opcode(word):
             op = word - OPCODE_BASE
-            length = OPCODE_LENGTHS.get(op)
+            length = command_length(data, pos, op)
             if length is None:
                 raise ValueError(
                     f"unknown opcode 0x{op:02x} at 0x{pos:x} (add it to OPCODE_LENGTHS)"

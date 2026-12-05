@@ -21,6 +21,52 @@ image kid_logo = "assets/images/title/kid_logo.png"
 # Black overlay used by the scripted FadeOut/FadeIn (op 0x43/0x44) so the
 # scene underneath is preserved while the screen fades to black.
 image fade_overlay = Solid("#000")
+# Semi-transparent filter used by FiltIn/FiltOut (0x34/0x35) around NVL
+# flashback/profile scenes; it dims the live scene without hiding it.
+image filter_overlay = Solid("#000")
+# Ambient effect overlays used by PlusEffect (0x15/0x16/0x70) and
+# EffectMMM0 (0x5A).  The ISO generates these as particles rather than
+# textures: a warm sunlight haze with drifting motes, and rain streaks.
+image effect_sunlight = Fixed(
+    Solid("#ffcf7a18"),
+    SnowBlossom(
+        Transform(Solid("#ffe9b0"), xysize=(3, 3), alpha=0.35),
+        count=35, border=40, xspeed=(-8, 8), yspeed=(-25, -8),
+        start=0, fast=True,
+    ),
+    xysize=(640, 480),
+)
+image effect_rain = Fixed(
+    Solid("#6f9fdf14"),
+    SnowBlossom(
+        Transform(Solid("#bcd6ff"), xysize=(2, 14), alpha=0.45),
+        count=120, border=60, xspeed=(-40, 40), yspeed=(600, 900),
+        start=0, fast=True,
+    ),
+    xysize=(640, 480),
+)
+image effect_hanei = Solid("#ffffff1c")
+
+# Runtime manager for the ambient overlays.  Keeping the active effect in the
+# save state means a weather/light effect survives page and block changes until
+# the script explicitly stops it (0x70 or the negative/stop form of 0x15).
+default mmm_effect_active = None
+
+transform effect_fade_in:
+    alpha 0.0
+    linear 0.5 alpha 1.0
+
+init python:
+    def mmm_set_effect(name):
+        if name == store.mmm_effect_active:
+            if name is None or renpy.showing(name, layer="overlay"):
+                return
+        old = store.mmm_effect_active
+        store.mmm_effect_active = name
+        if old is not None and old != name:
+            renpy.hide(old, layer="overlay")
+        if name is not None:
+            renpy.show(name, layer="overlay", at_list=[effect_fade_in])
 # White flash used by the scripted PlusEffect (op 0x15); Ren'Py does not ship
 # a `flash` transition in 8.6, so define it here.
 define flash = Fade(0.08, 0.0, 0.42, color="#fff")

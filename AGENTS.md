@@ -175,6 +175,22 @@ All eight programmes (O0..O7) decode and render end to end.
   `op 0x4E ChrDspEx` shows its close-up in the addressed slot, and `op 0x5C
   ChrScln` sets an instant scale. `op 0x59 ChrAnm0` is a no-op because the port
   already drives the mouth from the voice envelope.
+- **Effect commands (2026-12-05):** `op 0x34`/`0x35` fade a semi-transparent
+  `filter_overlay` over the live scene (NVL flashbacks), `op 0x45 ViewTR`
+  animates the camera viewport and character zoom to its packed `(x,y,w,h)`
+  target, `op 0x4D Qua`/`0x4C EffQuaSta` shake the screen or one character,
+  `op 0x15`/`0x16`/`0x70` start/continue/stop the ambient sunlight/rain/reflection
+  overlays, and `op 0x5A EffectMMM0` drives the same rain particles (types
+  2/4/5). `op 0x54 Rrnd` renders the random/division card-game variables.
+  Effects are held in `mmm_effect_active` and are not cleared at scene-label
+  boundaries, so weather/light persists across pages and blocks until the script
+  stops it. The overlays use `SnowBlossom` particles for rain and sunlight
+  motes; the `0x5A`/`0x34` operand-specific colour/geometry details are still
+  approximate.
+- **Variable-length script commands:** `0x45 ViewTR` is 5 words (4 operands),
+  `0x4D Qua` is 3 words for modes 2..4, and `0x5A EffectMMM0` is 8/14/12 words
+  for types 2/4/5. The decoder now resolves these through `command_length()`
+  instead of the static `OPCODE_LENGTHS` table.
 - **Speaker attribution:** `op 0x0d` operand 0 is the speaker id
   (3=Reu, 4=Lease, 5=Hitoe, 6=Motomi, 7=Tae, 8=Misao, 9=Ryo, 10=Kyohei,
   2=Kyosuke). `render_renpy.speaker_maps` votes over every decoded scene
@@ -409,9 +425,10 @@ All eight programmes (O0..O7) decode and render end to end.
     through the slot's recent sprite history inside the scene.
 12. **Script-command gaps — use `docs/ignored-commands.md` as the memory aid.**
     It is the authoritative, importance-ordered list of opcodes
-    `render_renpy.py` still ignores (currently led by `0x07 TitleFlagManage`
-    and the view/filter transitions; `0x30 IfMmm`, `0x48 JEqu`, `0x55 Jlbig`
-    and the character sprite commands are now rendered). Maintain it whenever the renderer
+    `render_renpy.py` still ignores (currently led by `0x07 TitleFlagManage`,
+    voice stopping (`0x12`) and the card-game display commands; `0x30 IfMmm`,
+    `0x48 JEqu`, `0x55 Jlbig`, the character sprite commands and the effect
+    commands are now rendered). Maintain it whenever the renderer
     changes:
     - when an opcode gets a branch, remove or re-rank its row;
     - when a new ignored command or unknown opcode is found, add its opcode,

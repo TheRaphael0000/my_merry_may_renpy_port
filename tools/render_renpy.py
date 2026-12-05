@@ -259,6 +259,7 @@ def render(
     last_camera: tuple[str, tuple[int, int, int, int]] | None = None
     fade_shown = False
     fade_out_active = False
+    filter_shown = False
 
     def emit_camera(rect: tuple[int, int, int, int], duration: float) -> bool:
         """Animate the current background's source rectangle to ``rect``."""
@@ -354,6 +355,38 @@ def render(
             lines.append(f"        ypos {round(bottom - CHAR_FRAME * zoom)}")
             lines.append(f"        zoom {zoom:.4f}")
         char_layout[cid] = new_key
+
+    def emit_char_shake(
+        cid: int, amplitude: float, vertical: bool, duration: float
+    ) -> bool:
+        """Shake one visible character in place (Qua modes 2..4)."""
+        if cid not in char_state:
+            return False
+        sprite = char_state[cid]
+        layout = layout_characters(char_state, char_pos, char_scale)
+        left, zoom = layout[cid]
+        bottom = char_y.get(cid, SCREEN_H)
+        z = char_z.get(cid, 0)
+        lines.append(
+            f'    show expression {char_image(cid, sprite)} as char{cid} zorder {z}:'
+        )
+        lines.append(f"        xpos {round(left)}")
+        lines.append(f"        ypos {round(bottom - CHAR_FRAME * zoom)}")
+        lines.append(f"        zoom {zoom:.4f}")
+        axis = "yoffset" if vertical else "xoffset"
+        step = max(0.03, duration / 8.0)
+        for k in range(4):
+            swing = amplitude * (1.0 - k / 4.0)
+            sign = 1 if k % 2 == 0 else -1
+            lines.append(f"        linear {step:.2f} {axis} {round(sign * swing)}")
+            lines.append(f"        linear {step:.2f} {axis} {round(-sign * swing)}")
+        lines.append(f"        linear {step:.2f} {axis} 0")
+        char_layout[cid] = (
+            sprite, float(left), float(zoom), float(bottom), z,
+            float(char_alpha.get(cid, 1.0)),
+        )
+        lines.append(f"    $ renpy.pause({duration:.2f}, hard=True)")
+        return True
 
     def emit_chars(animate: float | None = None) -> None:
         """Show/move the visible characters at their scripted positions."""
@@ -1165,10 +1198,91 @@ def render(
             i += 1
             continue
 
-        if op == 0x15 and forced is None:  # PlusEffect: screen flash
-            ops = node.get("operands") or []
-            if ops and (ops[0] & 0xFF) == 1:
-                lines.append("    with flash")
+        if op == 0x4D:  # Qua: screen or character shake
+            mode = node.get("qua_mode") or 0
+            cid = node.get("qua_slot") or 0
+            x_center = node.get("qua_x")
+            lines.append(f"    # Qua (0x4D) mode {mode}")
+            if mode in (2, 3, 4) and cid in char_state:
+                if x_center is not None:
+                    char_pos[cid] = x_center
+                duration = 0.67 if mode == 2 else (0.33 if mode == 3 else 0.17)
+                if not emit_char_shake(
+                    cid, 8.0 if mode != 4 else 5.0, mode == 4, duration
+                ):
+                    lines.append("    with vpunch")
+                    lines.append("    $ renpy.pause(0.25, hard=True)")
+            else:
+                lines.append("    with hpunch" if mode in (0, 1) else "    with vpunch")
+                lines.append("    $ renpy.pause(0.30, hard=True)")
+            i += 1
+            continue
+
+        if op == 0x4C:  # EffQuaSta: start a screen quake
+            mode = node.get("qua_mode") or 0
+            frames = node.get("qua_frames") or 0
+            duration = max(0.2, min(1.0, frames / 60.0))
+            lines.append(f"    # EffQuaSta (0x4C) mode {mode}")
+            lines.append("    with vpunch" if mode in (0, 4) else "    with hpunch")
+            lines.append(f"    $ renpy.pause({duration:.2f}, hard=True)")
+            i += 1
+            continue
+
+        if op == 0x15 and forced is None:  # PlusEffect: ambient light/rain
+            effect_type = node.get("effect_type") or 0
+            effect_mode = node.get("effect_mode") or 0
+            frames = node.get("frames") or 0
+            name = {
+                1: "effect_sunlight",
+                2: "effect_rain",
+                3: "effect_hanei",
+            }.get(effect_type, "effect_hanei")
+            if effect_mode == 1 or frames < 0:
+                lines.append("    # PlusEffect (0x15) stop")
+                lines.append("    $ mmm_set_effect(None)")
+            else:
+                lines.append(f"    # PlusEffect (0x15) type {effect_type}")
+                lines.append(f'    $ mmm_set_effect("{name}")')
+            i += 1
+            continue
+
+        if op == 0x16:  # PlusEffect continuation
+            i += 1
+            continue
+
+        if op == 0x70:  # PlusEffect stop: clear any ambient effect
+            lines.append("    # PlusEffect stop (0x70)")
+            lines.append("    $ mmm_set_effect(None)")
+            i += 1
+            continue
+
+        if op == 0x5A:  # EffectMMM0: weather/rain particles
+            # Types 2, 4 and 5 all drive the engine's rain particles
+            # (mefeAme); the per-type operands select density/speed, not a
+            # one-shot flash.  Keep the overlay until 0x70 stops it.
+            lines.append(
+                f"    # EffectMMM0 (0x5A) type {node.get('effect_type')}"
+            )
+            lines.append('    $ mmm_set_effect("effect_rain")')
+            i += 1
+            continue
+
+        if op == 0x54:  # Rrnd: random value/division for the card game
+            rnd_op = node.get("rnd_op")
+            target = node.get("rnd_target")
+            value = node.get("rnd_value") or 0
+            var = node.get("rnd_var")
+            bound = f"gv.get({var}, 0)" if var is not None else str(value)
+            if rnd_op == 0:
+                lines.append(
+                    f"    $ gv[{target}] = renpy.random.randrange(0, max(1, {bound}))"
+                )
+            elif rnd_op == 1:
+                lines.append(
+                    f"    $ gv[{target}] = gv.get({target}, 0) // max(1, {bound})"
+                )
+            else:
+                lines.append(f"    # Rrnd op {rnd_op} (card display) not ported")
             i += 1
             continue
 
@@ -1197,6 +1311,57 @@ def render(
             lines.append(f"    hide fade_overlay onlayer overlay with Dissolve({duration:.2f})")
             fade_shown = False
             fade_out_active = False
+            i += 1
+            continue
+
+        if op == 0x34:  # FiltIn: fade a dimming filter over the live scene
+            frames = node.get("frames") or 1
+            duration = min(3.0, max(0.02, frames / 60.0))
+            lines.append("    # FiltIn (0x34)")
+            if not filter_shown:
+                lines.append("    show filter_overlay onlayer overlay:")
+                lines.append("        alpha 0.0")
+                filter_shown = True
+            lines.append("    show filter_overlay onlayer overlay:")
+            lines.append(f"        linear {duration:.2f} alpha 0.45")
+            i += 1
+            continue
+
+        if op == 0x35:  # FiltOut: remove the dimming filter
+            frames = node.get("frames") or 1
+            duration = min(3.0, max(0.02, frames / 60.0))
+            lines.append("    # FiltOut (0x35)")
+            if filter_shown:
+                lines.append(
+                    f"    hide filter_overlay onlayer overlay with Dissolve({duration:.2f})"
+                )
+                filter_shown = False
+            i += 1
+            continue
+
+        if op == 0x03:  # BgFadeOff: background fades are scene transitions here
+            lines.append("    # BgFadeOff (0x03)")
+            i += 1
+            continue
+
+        if op == 0x45:  # ViewTR: camera + character zoom transition
+            uv0 = node.get("uv0") or [0, 0]
+            uv1 = node.get("uv1") or [SCREEN_W, SCREEN_H]
+            rect = (uv0[0], uv0[1], max(1, uv1[0]), max(1, uv1[1]))
+            frames = node.get("frames") or 0
+            duration = min(4.0, max(0.05, frames / 60.0)) if frames else 0.4
+            old_w = max(1, bg_rect[2])
+            new_w = max(1, rect[2])
+            lines.append(f"    # ViewTR (0x45) mode {node.get('view_mode')}")
+            if bg_stem and abs(old_w - new_w) > 1:
+                factor = old_w / new_w
+                for cid in list(char_state):
+                    char_scale[cid] = max(0.05, char_scale.get(cid, 1.0) * factor)
+                emit_chars(animate=duration)
+            moved = emit_camera(rect, duration)
+            if moved:
+                lines.append(f"    $ renpy.pause({duration:.2f}, hard=True)")
+            bg_rect = rect
             i += 1
             continue
 
