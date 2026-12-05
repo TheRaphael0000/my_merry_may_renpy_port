@@ -883,7 +883,14 @@ def render(
                 x_center = node.get("x") or 0
                 # 0 means "keep the current position"; wildly off-screen
                 # values are entrance-animation starts, not display positions.
-                if x_center and -128 <= x_center <= SCREEN_W + 128:
+                # Only a slot without a stored position gets the cut-in x:
+                # re-displaying a positioned character must not teleport them
+                # (Tae was being moved onto Reu at x=128 in o0p0b08).
+                if (
+                    cid not in char_pos
+                    and x_center
+                    and -128 <= x_center <= SCREEN_W + 128
+                ):
                     char_pos[cid] = x_center
                 # ChrDspw re-anchors the sprite at the bottom of the screen.
                 char_y.pop(cid, None)
