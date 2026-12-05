@@ -48,8 +48,9 @@ reflect the hack's modifications; do not assume stock KID behavior.
   --run --screen N` uses the same launcher.
 - Distribution build (needs the full SDK with its `launcher` project):
   `python build.py --iso MyMerryMay_EN.iso --reuse-assets --build` writes
-  platform packages to `dist/`; `--build-package pc` selects one package and
-  `--build-dest DIR` changes the output directory.
+  platform packages to `dist/`; `--build-package pc|linux|mac` selects a single
+  package (Android uses the launcher's RAPT/gradle `android_build` command and
+  needs RAPT installed), and `--build-dest DIR` changes the output directory.
 
 ## ISO facts (read-only analysis)
 - `MyMerryMay_EN.iso` = 1,742,536,704 bytes; volume `MY_MERRY_MAY`; boot

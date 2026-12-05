@@ -75,6 +75,17 @@ copy into `dist/`. `--renpy` points at the Ren'Py executable (the SDK's
 `renpy.exe`); `build.py` uses it for `--lint`/`--run` and, with `--build`, the
 SDK launcher that packages the game.
 
+To package a single platform instead of every package, select it with
+`--build-package` (`pc`, `win`, `linux`, `mac`, `market`, `web` or `android`).
+Android is built with Ren'Py's RAPT/gradle toolchain, so it needs RAPT and the
+Android SDK installed in the Ren'Py launcher; its APK is written to `dist/`.
+
+```powershell
+python build.py --iso path\to\MyMerryMay_EN.iso --build-package linux
+python build.py --iso path\to\MyMerryMay_EN.iso --build-package mac
+python build.py --iso path\to\MyMerryMay_EN.iso --build-package android
+```
+
 ## Using the official soundtrack CD
 
 The game's music is sequenced data (Sony CSL/IECS), and the build renders it to

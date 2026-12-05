@@ -10,6 +10,9 @@ Examples:
     python build.py --iso MyMerryMay_EN.iso --run --renpy renpy
     python build.py --iso MyMerryMay_EN.iso --programs 0,1,2
     python build.py --iso MyMerryMay_EN.iso --reuse-assets --build
+    python build.py --iso MyMerryMay_EN.iso --reuse-assets --build-package linux
+    python build.py --iso MyMerryMay_EN.iso --reuse-assets --build-package mac
+    python build.py --iso MyMerryMay_EN.iso --reuse-assets --build-package android
 
 Requires Python 3.13, Pillow, and ``ffmpeg`` on PATH (for OGG voice encoding).
 The Ren'Py SDK is only needed for ``--run``/``--lint``/``--build``.
@@ -100,6 +103,33 @@ def distribute(
     for package in packages or []:
         cmd += ["--package", package]
     run_exe(*cmd)
+
+
+def build_android(renpy_exe: Path, project: Path, destination: Path) -> None:
+    """Build an Android APK with Ren'Py's ``android_build`` command.
+
+    Unlike the desktop packages, Android is not produced by ``distribute``: the
+    launcher's ``android_build`` command runs the RAPT/gradle toolchain in the
+    SDK.  It needs RAPT to be installed (launcher -> Android -> Install SDK).
+    """
+    launcher = find_launcher(renpy_exe)
+    rapt = renpy_exe.resolve().parent / "rapt"
+    if not (rapt / "buildlib").is_dir():
+        raise SystemExit(
+            "Android support (RAPT) is not installed in this SDK.\n"
+            "Open the Ren'Py launcher, use Android -> Install SDK (or download "
+            "RAPT from renpy.org) and generate a keystore once, then retry "
+            "with --build-package android."
+        )
+    destination.mkdir(parents=True, exist_ok=True)
+    run_exe(
+        renpy_exe,
+        launcher,
+        "android_build",
+        project,
+        "--destination",
+        destination,
+    )
 
 
 def extract_files(iso_path: Path, out_dir: Path, names: list[str]) -> None:
@@ -500,7 +530,8 @@ def main() -> None:
         "--distribute",
         dest="build",
         action="store_true",
-        help="package the game with Ren'Py's distribute command after building",
+        help="package the game with Ren'Py's distribute command after building "
+        "(all non-hidden packages)",
     )
     parser.add_argument(
         "--build-dest",
@@ -512,10 +543,25 @@ def main() -> None:
         "--build-package",
         action="append",
         metavar="PACKAGE",
-        help="package(s) for --build: pc, win, linux, mac or market "
-        "(repeatable; default: all non-hidden packages)",
+        help="package(s) to build: pc, win, linux, mac, market, web or android "
+        "(repeatable; implies --build; default: all non-hidden packages)",
     )
     args = parser.parse_args()
+
+    # --build-package feeds the distribute package list; 'android' is special
+    # because Ren'Py builds it with the launcher's RAPT command instead.
+    packages: list[str] = list(dict.fromkeys(args.build_package or []))
+    build_android_apk = "android" in packages
+    packages = [p for p in packages if p != "android"]
+    unknown = [p for p in packages if p not in {"pc", "win", "linux", "mac", "market", "web"}]
+    if unknown:
+        parser.error(
+            "unknown --build-package: "
+            + ", ".join(unknown)
+            + " (use pc, win, linux, mac, market, web or android)"
+        )
+    wants_packages = bool(args.build or packages)
+    build_requested = args.build or build_android_apk or bool(packages)
 
     iso = args.iso.resolve()
     if not iso.is_file():
@@ -674,13 +720,19 @@ def main() -> None:
         f"  backgrounds: {n_bg}   character frames: {n_ch}   voices: {n_vo}   "
         f"bgm tracks: {n_bgm}   sound effects: {n_se}"
     )
-    if args.lint or args.run or args.build:
+    if args.lint or args.run or build_requested:
         renpy_exe = find_renpy(args.renpy)
         if args.lint:
             run_exe(renpy_exe, game.parent, "lint")
-        if args.build:
+        if wants_packages:
+            # Bare --build packages everything non-hidden; explicit package
+            # names (and the platform switches) narrow the selection.
+            selected = packages or None
             print(f"\n[build] packaging the game into {args.build_dest}")
-            distribute(renpy_exe, game.parent, args.build_dest.resolve(), args.build_package)
+            distribute(renpy_exe, game.parent, args.build_dest.resolve(), selected)
+        if build_android_apk:
+            print(f"\n[build] building the Android APK into {args.build_dest}")
+            build_android(renpy_exe, game.parent, args.build_dest.resolve())
         if args.run:
             raise SystemExit(launch(renpy_exe, game.parent, screen=args.screen))
 
