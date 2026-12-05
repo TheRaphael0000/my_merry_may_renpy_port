@@ -68,7 +68,8 @@ OPCODE_NAMES: dict[int, str] = {
     0x43: "FadeOut", 0x44: "FadeIn", 0x46: "ChrErsW", 0x47: "ChrDspt",
     0x48: "JEqu", 0x49: "SeSta2", 0x4A: "ChrCol", 0x4B: "TextSave", 0x4C: "EffQuaSta",
     0x4E: "ChrDspEx", 0x4F: "CgDsp", 0x50: "VibMac", 0x51: "VoSta",
-    0x52: "VoPly", 0x53: "VoStp", 0x55: "Jlbig", 0x5C: "ChrScln", 0x5D: "ChrScrnSave",
+    0x52: "VoPly", 0x53: "VoStp", 0x55: "Jlbig", 0x57: "ObjErs0",
+    0x58: "XaEndCheck", 0x59: "ChrAnm0", 0x5A: "EffectMMM0", 0x5C: "ChrScln", 0x5D: "ChrScrnSave",
     0x5E: "QuickSave", 0x61: "Eos", 0x6C: "Label", 0x6D: "BgUvSet",
     0x6E: "IfNotZero", 0x6F: "GotoLvl2", 0x70: "PlusEffect", 0x71: "IfZero",
 }
@@ -213,6 +214,44 @@ def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
             "frames": operands[2] & 0x7FFF,
             "indirect": bool(operands[2] & 0x8000),
         }
+    if op == 0x3E:  # ChrPri: one byte of draw rank per character slot
+        word = operands[0]
+        return {
+            # Lower rank is nearer the viewer (oscrChrPri stores rank + 0x5f
+            # and ObjTblConv2 submits it as 0xff - priority).
+            "ranks": [(word >> 16) & 0xFF, (word >> 8) & 0xFF, word & 0xFF],
+        }
+    if op == 0x46:  # ChrErsW: erase mode + optional fade length in frames
+        return {
+            "erase_mode": operands[0] >> 16,
+            "erase_frames": operands[0] & 0xFFFF,
+        }
+    if op == 0x4A:  # ChrCol: which slots + colour/alpha preset
+        return {
+            "color_mode": operands[0] >> 16,
+            "color_level": operands[0] & 0xFFFF,
+        }
+    if op == 0x4E:  # ChrDspEx: slot cut-in (slot|sprite, x, scale, anchor, mode)
+        return {
+            "char_id": ((operands[0] >> 16) & 0xFFFF) - 1,
+            "sprite": operands[0] & 0xFFFF,
+            "x": operands[1] & 0xFFFF,
+            "scale": (operands[2] & 0xFFFF) / 512.0,
+            "y_anchor": 224 + (operands[3] & 0xFFFF),
+            "ex_mode": operands[4] if len(operands) > 4 else 0,
+        }
+    if op == 0x57:  # ObjErs0: erase one or more character slots
+        return {"erase_slots": {0: (0,), 1: (1,), 2: (0, 1), 3: (0, 1, 2)}.get(
+            operands[0], ()
+        )}
+    if op == 0x5C:  # ChrScln: instant scale (512 = 1.0)
+        return {
+            "char_id": operands[0] & 0xFFFF,
+            "scale": (operands[1] >> 16) / 512.0,
+            "y_offset": operands[1] & 0xFFFF,
+        }
+    if op == 0x59:  # ChrAnm0: lip-sync start/stop (already driven by voice)
+        return {"anim": operands[0] if operands else 0}
     if op == 0x40:  # ChrDspw: sprite cut-in (mode, flags|sprite, x, y, slot)
         return {
             "mode": operands[0],

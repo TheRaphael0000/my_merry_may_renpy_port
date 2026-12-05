@@ -231,11 +231,17 @@ def render(
     name_identity = name_identity or {}
     char_pos: dict[int, int] = {}
     char_state: dict[int, int] = {}
-    char_layout: dict[int, tuple[int, float, float, float, int]] = {}
+    char_layout: dict[int, tuple[int, float, float, float, int, float]] = {}
     char_z: dict[int, int] = {}
     char_scale: dict[int, float] = {}
     char_y: dict[int, int] = {}
+    char_alpha: dict[int, float] = {}
     front_char: int | None = None
+    # ChrPri sets the scripted draw order.  Once it has, it is authoritative:
+    # the original does not move characters to the front just because they are
+    # talking (the script orders each shot itself), so the old speaker-front
+    # heuristic is only a fallback for scenes that never issue ChrPri.
+    pri_active = False
     last_char_id = -1
     pending_voice: int | None = None
     pending_voices: list[int] = []
@@ -298,24 +304,42 @@ def render(
             stmt += f" with {transition}"
         lines.append(stmt)
 
+    def char_image(cid: int, sprite: int) -> str:
+        """The sprite displayable, dimmed when ChrCol selected a lower alpha."""
+        base = f'"char_{sprite:04d}_0"'
+        alpha = char_alpha.get(cid, 1.0)
+        if alpha >= 0.999:
+            return base
+        return f'Transform({base}, alpha={alpha:.3f})'
+
     def emit_char(cid: int, sprite: int, left: float, zoom: float, z: int, animate: float | None) -> None:
         """Show one character, sliding/scaling from its previous layout."""
         bottom = float(char_y.get(cid, SCREEN_H))
+        alpha = float(char_alpha.get(cid, 1.0))
         old = char_layout.get(cid)
-        new_key = (sprite, float(left), float(zoom), bottom, z)
+        new_key = (sprite, float(left), float(zoom), bottom, z, alpha)
         if old is not None and old[0] == sprite:
             same_pos = (
                 abs(old[1] - left) < 0.5
                 and abs(old[2] - zoom) < 0.001
                 and abs(old[3] - bottom) < 0.5
+                and abs(old[5] - alpha) < 0.001
             )
             if same_pos:
-                # A zorder-only change must not restart a running move; the new
-                # zorder is applied by the next expression/mouth update.
                 if old[4] != z:
+                    # Same sprite/position, different zorder: re-show at the
+                    # current layout so the next frame keeps the character in
+                    # place instead of falling back to the default transform.
+                    lines.append(
+                        f'    show expression {char_image(cid, sprite)} as char{cid} '
+                        f"zorder {z}:"
+                    )
+                    lines.append(f"        xpos {round(old[1])}")
+                    lines.append(f"        ypos {round(old[3] - CHAR_FRAME * old[2])}")
+                    lines.append(f"        zoom {old[2]:.4f}")
                     char_layout[cid] = new_key
                 return
-        lines.append(f'    show expression "char_{sprite:04d}_0" as char{cid} zorder {z}:')
+        lines.append(f'    show expression {char_image(cid, sprite)} as char{cid} zorder {z}:')
         if animate and old is not None and old[0] == sprite:
             old_left, old_zoom, old_bottom = old[1], old[2], old[3]
             lines.append(f"        xpos {round(old_left)}")
@@ -342,8 +366,14 @@ def render(
             emit_char(cid, sprite, left, zoom, char_z.get(cid, 0), animate)
 
     def set_front(cid: int | None) -> None:
-        """Raise the speaking character above the others."""
+        """Raise the speaking character above the others.
+
+        ``ChrPri`` is the script's own draw order and wins when present; the
+        heuristics below only cover scenes that never author an explicit order.
+        """
         nonlocal front_char
+        if pri_active:
+            return
         if cid == front_char:
             return
         if front_char is not None:
@@ -352,6 +382,27 @@ def render(
         if front_char is not None:
             char_z[front_char] = 1
         emit_chars()
+
+    def erase_chars(slots: tuple[int, ...], duration: float = 0.0) -> None:
+        """Hide the selected character slots and clear their display state."""
+        nonlocal front_char, pri_active
+        faded = False
+        for cid in slots:
+            lines.append(f"    hide char{cid}")
+            if duration > 0.01 and not faded:
+                lines.append(f"    with Dissolve({duration:.2f})")
+                faded = True
+            char_state.pop(cid, None)
+            char_layout.pop(cid, None)
+            char_z.pop(cid, None)
+            char_alpha.pop(cid, None)
+            char_scale.pop(cid, None)
+            char_y.pop(cid, None)
+            if front_char == cid:
+                front_char = None
+        if not char_state:
+            pri_active = False
+            front_char = None
 
     # Which speaker each display slot currently represents, learned from the
     # sprites it has shown (some sprites are shared between characters, so the
@@ -469,8 +520,14 @@ def render(
                     if len(voices) == 1
                     else "(" + ", ".join(str(v) for v in voices) + ",)"
                 )
+                flap_expr = f"mouth_flap({sprite}, {flap_arg})"
+                flap_alpha = char_alpha.get(flap, 1.0)
+                if flap_alpha < 0.999:
+                    flap_expr = (
+                        f"Transform({flap_expr}, alpha={flap_alpha:.3f})"
+                    )
                 lines.append(
-                    f"    show expression mouth_flap({sprite}, {flap_arg}) "
+                    f"    show expression {flap_expr} "
                     f"as char{flap} zorder {char_z.get(flap, 0)}:"
                 )
                 lines.append(f"        xpos {round(left)}")
@@ -481,6 +538,7 @@ def render(
                 char_layout[flap] = (
                     sprite, float(left), float(zoom),
                     float(char_y.get(flap, SCREEN_H)), char_z.get(flap, 0),
+                    float(char_alpha.get(flap, 1.0)),
                 )
         if text:
             if nvl_mode:
@@ -891,6 +949,76 @@ def render(
             i += 1
             continue
 
+        if op == 0x3E:  # ChrPri: scripted per-slot draw order (0 = front)
+            ranks = node.get("ranks") or []
+            for cid, rank in enumerate(ranks[:3]):
+                # The engine submits draw packets at 0xff - (rank + 0x5f);
+                # later packets are drawn on top, so rank 0 is nearest.
+                char_z[cid] = 2 - max(0, min(2, int(rank)))
+            pri_active = True
+            front_char = None
+            emit_chars()
+            i += 1
+            continue
+
+        if op == 0x46:  # ChrErsW: erase two/all character slots, optionally fading
+            mode = node.get("erase_mode") or 0
+            frames = node.get("erase_frames") or 0
+            slots = {
+                0: (0, 1), 1: (0, 2), 2: (0, 1),
+                3: (1, 2), 4: (0, 2), 5: (1, 2),
+            }.get(mode, (0, 1, 2))
+            erase_chars(tuple(slots), min(2.0, frames / 60.0) if frames else 0.0)
+            i += 1
+            continue
+
+        if op == 0x4A:  # ChrCol: dim the selected character slots
+            mode = node.get("color_mode") or 0
+            level = node.get("color_level") or 0
+            alpha = {2: 0.75, 4: 0.5, 5: 0.5}.get(level, 1.0)
+            slots = {
+                0: (0,), 1: (0,), 2: (1,), 3: (2,), 4: (0, 1),
+            }.get(mode, (0, 1, 2))
+            for cid in slots:
+                char_alpha[cid] = alpha
+            emit_chars()
+            i += 1
+            continue
+
+        if op == 0x4E:  # ChrDspEx: slot cut-in/close-up
+            sprite = node.get("sprite")
+            cid = node.get("char_id", 0)
+            if sprite is not None and str(sprite) in char_available and cid in (0, 1, 2):
+                x_center = node.get("x") or 0
+                if x_center:
+                    char_pos[cid] = x_center
+                char_y[cid] = max(0, min(SCREEN_H + 64, node.get("y_anchor") or SCREEN_H))
+                char_scale[cid] = max(0.05, float(node.get("scale") or 1.0))
+                char_state[cid] = sprite
+                note_sprite(cid, sprite)
+                emit_chars()
+            else:
+                lines.append(f"    # ChrDspEx sprite {sprite} not extracted")
+            i += 1
+            continue
+
+        if op == 0x57:  # ObjErs0: erase one or more slots immediately
+            erase_chars(tuple(node.get("erase_slots") or ()))
+            i += 1
+            continue
+
+        if op == 0x59:  # ChrAnm0: lip-sync start/stop, already handled by voice
+            i += 1
+            continue
+
+        if op == 0x5C:  # ChrScln: instant character scale
+            cid = node.get("char_id", 0)
+            char_scale[cid] = max(0.05, float(node.get("scale") or 1.0))
+            if cid in char_state:
+                emit_chars()
+            i += 1
+            continue
+
         if op == 0x04:  # show / update character expression
             sprite = node.get("sprite")
             char_id = node.get("char_id", -1)
@@ -929,8 +1057,13 @@ def render(
                 lines.append(f"    hide char{char_id}")
                 char_layout.pop(char_id, None)
                 char_z.pop(char_id, None)
+                char_alpha.pop(char_id, None)
+                char_scale.pop(char_id, None)
+                char_y.pop(char_id, None)
                 if front_char == char_id:
                     front_char = None
+                if not char_state:
+                    pri_active = False
                 emit_chars()
             i += 1
             continue
@@ -1197,6 +1330,7 @@ def render(
             char_state.clear()
             char_layout.clear()
             char_z.clear()
+            char_alpha.clear()
             char_scale.clear()
             char_y.clear()
             # Characters are re-shown by a later CharDisp command.  A stored
@@ -1207,6 +1341,7 @@ def render(
                 if char_pos[cid] < -128 or char_pos[cid] > SCREEN_W + 128:
                     char_pos.pop(cid, None)
             front_char = None
+            pri_active = False
             last_char_id = -1
             if bg_id:
                 lines.append(f"    $ mark_cg_seen({bg_id})")

@@ -165,17 +165,24 @@ All eight programmes (O0..O7) decode and render end to end.
   BGM tracks rendered from the IECS/CSL data. Backgrounds: **342** CGs.
 - **Layout verification:** 15,884 single-sprite frames and 3,794 two-sprite
   frames have no overlap; 827 three-sprite frames keep full size and overlap.
-- **Speaker foreground (in progress):** `op 0x0d` operand 0 is the speaker id
+- **Character draw order and sprite commands (2026-12-05):** `op 0x3E ChrPri`
+  is decoded and applied per slot (high byte = slot 0; lower rank is nearer the
+  viewer). It is authoritative for the shot, so the speaker-front heuristic now
+  runs only in scenes that never issue `ChrPri`; `op 0x0d` still retargets the
+  mouth flap at the speaker. `op 0x46 ChrErsW` and `op 0x57 ObjErs0` erase their
+  slot sets (and clear stale layout/alpha state), `op 0x4A ChrCol` applies the
+  scripted alpha presets (`2` = 0.75, `4`/`5` = 0.5) as a `Transform`,
+  `op 0x4E ChrDspEx` shows its close-up in the addressed slot, and `op 0x5C
+  ChrScln` sets an instant scale. `op 0x59 ChrAnm0` is a no-op because the port
+  already drives the mouth from the voice envelope.
+- **Speaker attribution:** `op 0x0d` operand 0 is the speaker id
   (3=Reu, 4=Lease, 5=Hitoe, 6=Motomi, 7=Tae, 8=Misao, 9=Ryo, 10=Kyohei,
   2=Kyosuke). `render_renpy.speaker_maps` votes over every decoded scene
   (single-character shots weight 2) and keeps sprites with ≥0.55 purity and
-  names with ≥0.6 consistency; `render` then sets the speaker to `zorder 1`
-  (others 0), retargets the mouth flap at them, and falls back to the slot's
-  last 8 sprites (≥60% majority) when the current sprite has no confident
-  owner. Fixed Motomi's *"I knew it, a ghost!!"* line in `o0p0b06` (sprite
-  `0484` is shared, so only the slot history identifies her). **Awaiting a
-  user re-test of that scene; slot windows/arguments are the tuning knobs if
-  another line raises the wrong character.**
+  names with ≥0.6 consistency; `render` then raises the speaker to `zorder 1`
+  (others 0) only while `ChrPri` has not authored the shot, and falls back to
+  the slot's last 8 sprites (≥60% majority) when the current sprite has no
+  confident owner.
 - **ADV window colours (2026-12-01):** the original's four window colors
   (OptWinColMsg: Green/Blue/Red/Black) are selected by
   `game_system[0] & 0xf` in `objSerihuWindow` (0x15c730) and drawn at 2x. Ported
@@ -390,20 +397,21 @@ All eight programmes (O0..O7) decode and render end to end.
     `LOC_RSYNC_R00` (currently a fixed ~12 Hz `MouthFlap`), and the IECS BGM
     synthesiser fidelity.  Character placement follows the ISO: the 512x512
     frame is drawn 1:1 with its bottom-centre at the scripted x and y=480, and
-    the scripted `ChrSclAuto` scale is the only scaling applied.  Initial
-    positions come from `ChrPos0`/`ChrPos0Auto`; characters shown without
-    one default to 320 until the block positions them.  The speaking character
-    is raised to `zorder 1` while everyone else is 0: `op 0x0d` operand 0 is the
-    speaker id (3=Reu, 5=Hitoe, 7=Tae, 9=Ryo, 6=Motomi, 10=Kyohei, 4=Lease,
-    2=Kyosuke), mapped to a sprite through `render_renpy.speaker_maps` (votes
-    over all decoded scenes; sprites with a clear majority only) and, for
-    sprites shared between characters, through the slot's recent sprite
-    history inside the scene.
+    the scripted `ChrSclAuto`/`ChrScln` scale is the only scaling applied.
+    Initial positions come from `ChrPos0`/`ChrPos0Auto`; characters shown
+    without one default to 320 until the block positions them.  `ChrPri` now
+    supplies the scripted per-slot draw order (rank 0 is nearest); the speaker
+    fallback (`zorder 1` while everyone else is 0) only runs when a scene never
+    issues `ChrPri`.  `op 0x0d` operand 0 is the speaker id (3=Reu, 5=Hitoe,
+    7=Tae, 9=Ryo, 6=Motomi, 10=Kyohei, 4=Lease, 2=Kyosuke), mapped to a sprite
+    through `render_renpy.speaker_maps` (votes over all decoded scenes; sprites
+    with a clear majority only) and, for sprites shared between characters,
+    through the slot's recent sprite history inside the scene.
 12. **Script-command gaps — use `docs/ignored-commands.md` as the memory aid.**
     It is the authoritative, importance-ordered list of opcodes
     `render_renpy.py` still ignores (currently led by `0x07 TitleFlagManage`
-    and the character erase/priority/colour commands; `0x30 IfMmm`, `0x48
-    JEqu` and `0x55 Jlbig` are now rendered). Maintain it whenever the renderer
+    and the view/filter transitions; `0x30 IfMmm`, `0x48 JEqu`, `0x55 Jlbig`
+    and the character sprite commands are now rendered). Maintain it whenever the renderer
     changes:
     - when an opcode gets a branch, remove or re-rank its row;
     - when a new ignored command or unknown opcode is found, add its opcode,
