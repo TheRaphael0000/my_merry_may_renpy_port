@@ -47,6 +47,18 @@ def strip_ps2_markers(text: str) -> str:
     return text.strip()
 
 
+def strip_ps2_markers_keep_space(text: str) -> str:
+    """Like ``strip_ps2_markers`` but keeps leading/trailing spaces.
+
+    Consecutive text records in one page are appended verbatim, so the leading
+    space of a continuation (e.g. ``" -ness."``) must survive until the page
+    is assembled.
+    """
+    text = text.replace("\\n", "\n")
+    text = PS2_MARKERS_RE.sub("", text)
+    return text.strip("\x00")
+
+
 def tidy(text: str) -> str:
     """Undo the original renderer's fixed-width padding and literal escapes."""
     text = text.replace("\\n", "\n")
@@ -220,6 +232,8 @@ def render(
     front_char: int | None = None
     last_char_id = -1
     pending_voice: int | None = None
+    pending_voices: list[int] = []
+    pending_text = ""
     pending_identity: int | None = None
     current_bgm: int | None = None
     nvl_mode = False
@@ -339,6 +353,42 @@ def render(
     # slot change character later in the scene.
     slot_votes: dict[int, list[int]] = defaultdict(list)
 
+    # A mode-1 ChrDspw is a single-character entrance.  It is followed almost
+    # immediately by that character's normal CharDisp, so use the slot they are
+    # about to occupy; otherwise the entrance pose lingers as a duplicate
+    # character when the regular sprite is shown in another slot.
+    chrdspw_slot: dict[int, int] = {}
+    chrdspw_next: dict[int, tuple[int, int | None]] = {}
+    for idx, node in enumerate(nodes):
+        if node.get("kind") != "command" or node.get("op") != 0x40:
+            continue
+        if node.get("mode") != 1:
+            continue
+        sprite = node.get("sprite")
+        identity = sprite_identity.get(sprite) if sprite is not None else None
+        if identity is not None:
+            for follow in nodes[idx + 1 : idx + 201]:
+                if follow.get("kind") != "command":
+                    continue
+                if follow.get("op") in (0x02, 0x2E):
+                    break
+                if follow.get("op") == 0x04 and sprite_identity.get(
+                    follow.get("sprite")
+                ) == identity:
+                    chrdspw_slot[idx] = follow.get("char_id", 0)
+                    break
+        for follow in nodes[idx + 1 : idx + 24]:
+            if follow.get("kind") != "command":
+                continue
+            if follow.get("op") == 0x04:
+                chrdspw_next[idx] = (
+                    follow.get("char_id", 0),
+                    sprite_identity.get(follow.get("sprite")),
+                )
+                break
+            if follow.get("op") in (0x02, 0x2E, 0x40):
+                break
+
     def note_sprite(cid: int, sprite: int) -> None:
         identity = sprite_identity.get(sprite)
         if identity is not None:
@@ -351,6 +401,86 @@ def render(
             return None
         identity, count = Counter(votes).most_common(1)[0]
         return identity if count >= len(votes) * 0.6 else None
+
+    def emit_say(text: str, voices: list[int]) -> None:
+        """Emit one dialogue page, with every voice clip of that page."""
+        name = speaker_name(text) if text else None
+        speaker = None
+        if name is not None:
+            identity = pending_identity
+            if identity is None:
+                identity = name_identity.get(name)
+            if identity is not None:
+                matches = [
+                    cid for cid, sprite in char_state.items()
+                    if sprite_identity.get(sprite) == identity
+                ]
+                if len(matches) != 1:
+                    matches = [
+                        cid for cid in char_state
+                        if slot_identity(cid) == identity
+                    ]
+                if len(matches) == 1:
+                    speaker = matches[0]
+        if speaker is not None:
+            set_front(speaker)
+        if voices:
+            lines.append(f'    voice "assets/voice/v{voices[0]:05d}.ogg"')
+            for vid in voices[1:]:
+                lines.append(
+                    f'    $ renpy.music.queue("assets/voice/v{vid:05d}.ogg", '
+                    'channel="voice")'
+                )
+            flap = speaker if speaker is not None else last_char_id
+            if flap in char_state:
+                sprite = char_state[flap]
+                layout = layout_characters(char_state, char_pos, char_scale)
+                left, zoom = layout[flap]
+                flap_arg = (
+                    str(voices[0])
+                    if len(voices) == 1
+                    else "(" + ", ".join(str(v) for v in voices) + ",)"
+                )
+                lines.append(
+                    f"    show expression mouth_flap({sprite}, {flap_arg}) "
+                    f"as char{flap} zorder {char_z.get(flap, 0)}:"
+                )
+                lines.append(f"        xpos {round(left)}")
+                lines.append(
+                    f"        ypos {round(char_y.get(flap, SCREEN_H) - CHAR_FRAME * zoom)}"
+                )
+                lines.append(f"        zoom {zoom:.4f}")
+                char_layout[flap] = (
+                    sprite, float(left), float(zoom),
+                    float(char_y.get(flap, SCREEN_H)), char_z.get(flap, 0),
+                )
+        if text:
+            if nvl_mode:
+                if nvl_page_active:
+                    nvl_page.append(text)
+                else:
+                    lines.append(f'    nvl_narrator "{renpy_escape(text)}"')
+            else:
+                # The original ADV box shows the speaker inline:
+                #   Hitoe: "First off, ..."
+                # and pages long text instead of growing the window.
+                for page in dialogue_pages(text):
+                    lines.append(f'    narrator "{renpy_escape(page)}"')
+
+    def flush_pending_text() -> None:
+        """Emit a buffered partial ADV line (no \\k/\\p seen yet)."""
+        nonlocal pending_text, pending_voice
+        if not pending_text and not pending_voices and pending_voice is None:
+            return
+        text = pending_text
+        pending_text = ""
+        voices = list(pending_voices)
+        pending_voices.clear()
+        if pending_voice is not None:
+            voices.append(pending_voice)
+            pending_voice = None
+        if text:
+            emit_say(text, voices)
 
     def flush_nvl_page() -> None:
         """Emit the collected NVL page as one say with 0.8 s paragraph gaps.
@@ -443,62 +573,37 @@ def render(
         forced = active_loop[1] if active_loop is not None else None
 
         if node["kind"] == "text":
-            text = tidy(strip_ps2_markers(node.get("text") or ""))
-            name = speaker_name(text) if text else None
-            speaker = None
-            if name is not None:
-                identity = pending_identity
-                if identity is None:
-                    identity = name_identity.get(name)
-                if identity is not None:
-                    matches = [
-                        cid for cid, sprite in char_state.items()
-                        if sprite_identity.get(sprite) == identity
-                    ]
-                    if len(matches) != 1:
-                        matches = [
-                            cid for cid in char_state
-                            if slot_identity(cid) == identity
-                        ]
-                    if len(matches) == 1:
-                        speaker = matches[0]
-            if speaker is not None:
-                set_front(speaker)
+            raw = node.get("text") or ""
+            # The engine appends text records to the current window until it
+            # sees a \k (wait) or \p (page break).  A record without either is
+            # a partial line, e.g. Reu: "Thank you! Tae... +  -ness.".
+            terminated = "\\k" in raw or "\\p" in raw
+            if not nvl_mode and not terminated:
+                pending_text += strip_ps2_markers_keep_space(raw)
+                if pending_voice is not None:
+                    pending_voices.append(pending_voice)
+                    pending_voice = None
+                i += 1
+                continue
+            if pending_text:
+                text = tidy(pending_text + strip_ps2_markers_keep_space(raw))
+                pending_text = ""
+            else:
+                text = tidy(strip_ps2_markers(raw))
+            voices = list(pending_voices)
+            pending_voices.clear()
             if pending_voice is not None:
-                lines.append(f'    voice "assets/voice/v{pending_voice:05d}.ogg"')
-                flap = speaker if speaker is not None else last_char_id
-                if flap in char_state:
-                    sprite = char_state[flap]
-                    layout = layout_characters(char_state, char_pos, char_scale)
-                    left, zoom = layout[flap]
-                    lines.append(f"    show expression mouth_flap({sprite}, {pending_voice}) as char{flap} zorder {char_z.get(flap, 0)}:")
-                    lines.append(f"        xpos {round(left)}")
-                    lines.append(f"        ypos {round(char_y.get(flap, SCREEN_H) - CHAR_FRAME * zoom)}")
-                    lines.append(f"        zoom {zoom:.4f}")
-                    char_layout[flap] = (
-                        sprite, float(left), float(zoom),
-                        float(char_y.get(flap, SCREEN_H)), char_z.get(flap, 0),
-                    )
+                voices.append(pending_voice)
                 pending_voice = None
+            emit_say(text, voices)
             pending_identity = None
-            if text:
-                if nvl_mode:
-                    if nvl_page_active:
-                        nvl_page.append(text)
-                    else:
-                        lines.append(f'    nvl_narrator "{renpy_escape(text)}"')
-                else:
-                    # The original ADV box shows the speaker inline:
-                    #   Hitoe: "First off, ..."
-                    # and pages long text instead of growing the window.
-                    for page in dialogue_pages(text):
-                        lines.append(f'    narrator "{renpy_escape(page)}"')
             i += 1
             continue
 
         op = node["op"]
 
         if op == 0x08:  # label definition
+            flush_pending_text()
             lines.append("")
             lines.append(f"label {L(node['label_id'])}:")
             if i in collapsed_loops:
@@ -582,6 +687,7 @@ def render(
             continue
 
         if op == 0x01:  # choice menu
+            flush_pending_text()
             targets: dict[int, int] = {}
             j = i + 1
             while j < len(nodes) and nodes[j]["kind"] == "command" and nodes[j]["op"] in (0x36, 0x6F):
@@ -707,6 +813,14 @@ def render(
                 if x_center:
                     char_pos[char_id] = x_center
                 changing = char_id in char_state and char_state.get(char_id) != sprite
+                if char_id not in char_state or changing:
+                    # A fresh CharDisp resets the object to the engine's
+                    # default scale (oscrCharDisp calls Obj_scale(0x1000)) and
+                    # bottom anchor (setObjXY(..., 480)), so a ChrSclAuto zoom
+                    # or a scripted vertical move applies to the shot in
+                    # progress rather than to whoever is displayed next.
+                    char_scale.pop(char_id, None)
+                    char_y.pop(char_id, None)
                 last_char_id = char_id
                 char_state[char_id] = sprite
                 note_sprite(char_id, sprite)
@@ -735,6 +849,7 @@ def render(
             if sprite is not None and str(sprite) in char_available:
                 identity = sprite_identity.get(sprite)
                 cid = node.get("char_id", 0)
+                resolved = False
                 if identity is not None:
                     matching = [
                         c for c, shown in char_state.items()
@@ -743,12 +858,72 @@ def render(
                     ]
                     if matching:
                         cid = matching[0]
+                        resolved = True
+                if not resolved and node.get("mode") == 1:
+                    preferred = chrdspw_slot.get(i)
+                    if preferred is None:
+                        nxt = chrdspw_next.get(i)
+                        if nxt is not None:
+                            slot, next_identity = nxt
+                            if (
+                                identity is None
+                                or next_identity is None
+                                or next_identity == identity
+                            ):
+                                preferred = slot
+                    if preferred is not None:
+                        current = char_state.get(preferred)
+                        if (
+                            current is None
+                            or identity is None
+                            or sprite_identity.get(current) == identity
+                            or slot_identity(preferred) == identity
+                        ):
+                            cid = preferred
+                x_center = node.get("x") or 0
+                # 0 means "keep the current position"; wildly off-screen
+                # values are entrance-animation starts, not display positions.
+                if x_center and -128 <= x_center <= SCREEN_W + 128:
+                    char_pos[cid] = x_center
+                # ChrDspw re-anchors the sprite at the bottom of the screen.
+                char_y.pop(cid, None)
                 if char_state.get(cid) != sprite:
                     char_state[cid] = sprite
                     note_sprite(cid, sprite)
                     emit_chars()
             else:
                 lines.append(f"    # ChrDspw sprite {sprite} not extracted")
+            i += 1
+            continue
+
+        if op == 0x47:  # ChrDspt: display/update up to three characters at once
+            ops = node.get("operands") or []
+            if len(ops) >= 6:
+                # operand 0 mode, operands 1-2 are three packed sprite ids,
+                # operands 3-5 are their x positions (0 = keep current).
+                sprites = [
+                    (ops[1] >> 16) & 0xFFFF,
+                    ops[1] & 0xFFFF,
+                    ops[2] & 0xFFFF,
+                ]
+                # ChrDspt positions are in the engine's 1280x960 character
+                # space; halve them for the 640x480 screen.
+                xs = [
+                    (value - 0x100000000 if value >= 0x80000000 else value) // 2
+                    for value in ops[3:6]
+                ]
+                # Mode decides which display slot each entry occupies.
+                order = {2: (0, 2, 1), 3: (1, 0, 2)}.get(ops[0], (0, 1, 2))
+                for sprite, x, cid in zip(sprites, xs, order):
+                    if not sprite or str(sprite) not in char_available:
+                        continue
+                    if x:
+                        char_pos[cid] = x
+                    char_y.pop(cid, None)
+                    char_scale.pop(cid, None)
+                    char_state[cid] = sprite
+                    note_sprite(cid, sprite)
+                emit_chars()
             i += 1
             continue
 
@@ -869,6 +1044,7 @@ def render(
 
         bg_id = node.get("bg_id")
         if bg_id is not None:
+            flush_pending_text()
             entry = manifest.get(str(bg_id))
             rect = (0, 0, SCREEN_W, SCREEN_H)
             if bg_id == 0:
@@ -977,6 +1153,7 @@ def render(
             lines.append("    return")
         i += 1
 
+    flush_pending_text()
     if nvl_page_active:
         flush_nvl_page()
         nvl_page_active = False

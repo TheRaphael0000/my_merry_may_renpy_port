@@ -125,7 +125,9 @@ def read_cstring(data: bytes, offset: int) -> str | None:
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
-        return None
+        # The fan translation leaves occasional non-UTF-8 bytes in otherwise
+        # valid records; keep the readable text and its \k/\p markers.
+        text = raw.decode("utf-8", "replace")
     if not text:
         return None
     if not any(ch.isprintable() or ch.isspace() for ch in text):
@@ -133,10 +135,18 @@ def read_cstring(data: bytes, offset: int) -> str | None:
     return text
 
 
-def resolve_pointer(data: bytes, word: int) -> str | None:
-    if not (OVERLAY_BASE <= word < OVERLAY_BASE + len(data)):
-        return None
-    return read_cstring(data, word - OVERLAY_BASE)
+def resolve_pointer(data: bytes, word: int, elf=None) -> str | None:  # type: ignore[no-untyped-def]
+    if OVERLAY_BASE <= word < OVERLAY_BASE + len(data):
+        return read_cstring(data, word - OVERLAY_BASE)
+    # Shared strings (e.g. the bare \k\p page markers) live in the main ELF
+    # rather than the per-block overlay string pool.
+    if elf is not None:
+        try:
+            raw = elf.read_vaddr(word, 256)
+        except KeyError:
+            return None
+        return read_cstring(raw, 0)
+    return None
 
 
 def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
@@ -287,6 +297,7 @@ def decode_overlay(
     end: int | None,
     scene: str,
     source: str,
+    elf=None,  # type: ignore[no-untyped-def]
 ) -> dict[str, Any]:
     if end is None:
         end = len(data) & ~3
@@ -317,7 +328,7 @@ def decode_overlay(
             }
             node.update(operand_semantics(op, operands))
             if op == 0x00 and len(operands) >= 2:
-                node["choice_text"] = resolve_pointer(data, operands[1])
+                node["choice_text"] = resolve_pointer(data, operands[1], elf)
             nodes.append(node)
             pos += 4 * length
             continue
@@ -327,7 +338,7 @@ def decode_overlay(
                 break
             fields = [read_word(data, pos + 4 * i) for i in range(TEXT_RECORD_WORDS)]
             pointer, unknown_a, unknown_b, index = fields
-            line = resolve_pointer(data, pointer)
+            line = resolve_pointer(data, pointer, elf)
             if line is not None:
                 text.append(line)
             nodes.append(
@@ -384,13 +395,17 @@ def main() -> None:
     args = parser.parse_args()
 
     data = args.overlay.read_bytes()
-    start, end = args.start, args.end
-    if args.program is not None and args.block is not None:
-        if args.elf is None:
-            parser.error("--program/--block require --elf")
+    elf = None
+    if args.elf is not None:
         from elf import ELF32
 
-        table = struct.unpack("<144I", ELF32(args.elf).read_vaddr(MEMORIES_SADR, 144 * 4))
+        elf = ELF32(args.elf)
+    start, end = args.start, args.end
+    if args.program is not None and args.block is not None:
+        if elf is None:
+            parser.error("--program/--block require --elf")
+
+        table = struct.unpack("<144I", elf.read_vaddr(MEMORIES_SADR, 144 * 4))
         blocks = table[args.program * PROGRAM_BLOCKS : (args.program + 1) * PROGRAM_BLOCKS]
         start = blocks[args.block] - OVERLAY_BASE
         end = (
@@ -404,6 +419,7 @@ def main() -> None:
         end=end,
         scene=args.scene,
         source=str(args.overlay),
+        elf=elf,
     )
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(ir, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

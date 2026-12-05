@@ -145,6 +145,7 @@ def main() -> None:
             end=nxt - ds.OVERLAY_BASE,
             scene=scene_name,
             source=str(args.overlay),
+            elf=elf,
         )
         (scenes_dir / f"{scene_name}.json").write_text(
             json.dumps(ir, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
