@@ -38,6 +38,12 @@ CHAR_FRAME = 512
 CHAR_SCALE = 1.0
 
 
+def s16(value: int) -> int:
+    """Signed 16-bit value, as the script VM stores it in ``ogame_dat``."""
+    value &= 0xFFFF
+    return value - 0x10000 if value & 0x8000 else value
+
+
 def strip_ps2_markers(text: str) -> str:
     # `\n` is a real line break; the whitelisted codes are renderer controls
     # (\FS/\FE font, \LC/\RC colour, \O outline, \k/\p wait/page, \tNN timing).
@@ -659,6 +665,64 @@ def render(
             if target in defined_labels:
                 lines.append(f"    if gv.get({idx}, 0) != {expr}:")
                 lines.append(f"        jump {L(target)}")
+            i += 1
+            continue
+
+        if op == 0x48:  # JEqu: compare two script operands, jump if equal
+            mode = node.get("mode")
+            a = node.get("var_a")
+            b = node.get("var_b")
+            target = node.get("label_target")
+            if mode == 0 and target in defined_labels:
+                rhs = (
+                    f"gv.get({b}, 0)"
+                    if b is not None
+                    else str(s16(node.get("operand_b") or 0))
+                )
+                lines.append(f"    if gv.get({a}, 0) == {rhs}:")
+                lines.append(f"        jump {L(target)}")
+            elif mode != 0:
+                lines.append(
+                    f"    # JEqu mode {mode} not implemented "
+                    f"(offset {node.get('offset')})"
+                )
+            i += 1
+            continue
+
+        if op == 0x55:  # Jlbig: jump when one operand is smaller than the other
+            mode = node.get("mode")
+            a = node.get("var_a")
+            b = node.get("var_b")
+            target = node.get("label_target")
+            if mode in (0, 1) and target in defined_labels:
+                lhs = f"gv.get({a}, 0)"
+                rhs = (
+                    f"gv.get({b}, 0)"
+                    if b is not None
+                    else str(s16(node.get("operand_b") or 0))
+                )
+                condition = f"{rhs} < {lhs}" if mode == 0 else f"{lhs} < {rhs}"
+                lines.append(f"    if {condition}:")
+                lines.append(f"        jump {L(target)}")
+            else:
+                lines.append(
+                    f"    # Jlbig mode {mode} at {node.get('offset')} not implemented"
+                )
+            i += 1
+            continue
+
+        if op == 0x30:  # IfMmm outside a collapsed animation loop
+            idx = node.get("var_index")
+            val = node.get("var_value")
+            target = node.get("label_target")
+            if target is not None and target in defined_labels:
+                expr = f"gv.get({val & 0x7FFF}, 0)" if val & 0x8000 else str(val)
+                lines.append(f"    if gv.get({idx}, 0) != {expr}:")
+                lines.append(f"        jump {L(target)}")
+            else:
+                # No target means the script stalls on this frame counter;
+                # the collapsed loops normally consume these.
+                lines.append("    $ renpy.pause(0.016, hard=True)")
             i += 1
             continue
 

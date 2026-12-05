@@ -146,6 +146,8 @@ KID image files are **CPS-compressed** with a 4-byte prefix:
   generates images, and writes the mouth-flap helper.
 - `.gitignore`, `LICENSE` (MIT for our code only), `README.md`, `AGENTS.md` scaffolded.
 - `docs/inventory.csv` generated; `docs/image-formats.md` documents the codecs.
+- `docs/ignored-commands.md` is the **living checklist** of script opcodes the
+  renderer still ignores, ordered by importance. Keep it current (see step 12).
 - A local, **gitignored** reference clone of `malucard/kidfile` (unlicensed — do NOT
   vendor or ship) lives at `work/vendor/kidfile`, used only as a format oracle.
   `kidfile/examples/dump.rs` was added locally; its Cargo.toml was patched locally
@@ -397,13 +399,19 @@ All eight programmes (O0..O7) decode and render end to end.
     over all decoded scenes; sprites with a clear majority only) and, for
     sprites shared between characters, through the slot's recent sprite
     history inside the scene.
-12. **Open questions / known gaps**: `op 0x07` (`TitleFlagManage`, 1,611 uses) is
-    still unmapped and may gate routes; `op 0x47 ChrDspt` is decoded but ignored
-    (it may re-place or re-show several characters with operands like
-    `[0, 2492919, 489, 128, 896, 512]`); positions do not persist across scenes;
-    some blocks render only part of their content (`p5b13`, `p4b08`) though no
-    unknown opcodes remain. Next validation target is a full read-through from
-    the opening to an ending.
+12. **Script-command gaps — use `docs/ignored-commands.md` as the memory aid.**
+    It is the authoritative, importance-ordered list of opcodes
+    `render_renpy.py` still ignores (currently led by `0x07 TitleFlagManage`
+    and the character erase/priority/colour commands; `0x30 IfMmm`, `0x48
+    JEqu` and `0x55 Jlbig` are now rendered). Maintain it whenever the renderer
+    changes:
+    - when an opcode gets a branch, remove or re-rank its row;
+    - when a new ignored command or unknown opcode is found, add its opcode,
+      VM handler name, use count and visible impact;
+    - refresh the counts by scanning `work/scenes/*.json` against the handlers
+      in `tools/render_renpy.py`.
+    Treat "all rendered" as unproven while this list still has entries above
+    the low-impact bookkeeping tier.
 
 ## Legal boundary
 - The ISO is a **ROM-hack of KID's copyrighted game**: KID/rightsholders own the

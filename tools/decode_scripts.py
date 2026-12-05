@@ -66,9 +66,9 @@ OPCODE_NAMES: dict[int, str] = {
     0x3B: "Wait", 0x3C: "ViewBgChar", 0x3D: "ChrSclAuto", 0x3E: "ChrPri",
     0x3F: "ChrPos0", 0x40: "ChrDspw", 0x41: "SeSta", 0x42: "SeStp",
     0x43: "FadeOut", 0x44: "FadeIn", 0x46: "ChrErsW", 0x47: "ChrDspt",
-    0x49: "SeSta2", 0x4A: "ChrCol", 0x4B: "TextSave", 0x4C: "EffQuaSta",
+    0x48: "JEqu", 0x49: "SeSta2", 0x4A: "ChrCol", 0x4B: "TextSave", 0x4C: "EffQuaSta",
     0x4E: "ChrDspEx", 0x4F: "CgDsp", 0x50: "VibMac", 0x51: "VoSta",
-    0x52: "VoPly", 0x53: "VoStp", 0x5C: "ChrScln", 0x5D: "ChrScrnSave",
+    0x52: "VoPly", 0x53: "VoStp", 0x55: "Jlbig", 0x5C: "ChrScln", 0x5D: "ChrScrnSave",
     0x5E: "QuickSave", 0x61: "Eos", 0x6C: "Label", 0x6D: "BgUvSet",
     0x6E: "IfNotZero", 0x6F: "GotoLvl2", 0x70: "PlusEffect", 0x71: "IfZero",
 }
@@ -277,6 +277,32 @@ def operand_semantics(op: int, operands: list[int]) -> dict[str, Any]:
             "var_index": (operands[0] >> 16) & 0x7FFF,
             "var_value": operands[0] & 0xFFFF,
             "label_target": operands[1],
+        }
+    if op == 0x48:  # JEqu: compare two script operands, jump if equal
+        packed = operands[1]
+        low = packed & 0xFFFF
+        return {
+            "mode": operands[0],
+            "var_a": (packed >> 16) & 0x7FFF,
+            "operand_b": low,
+            "var_b": (low & 0x7FFF) if low & 0x8000 else None,
+            "label_target": operands[2],
+        }
+    if op == 0x55:  # Jlbig: jump if one operand is smaller than the other
+        packed = operands[1]
+        low = packed & 0xFFFF
+        return {
+            "mode": operands[0],
+            "var_a": (packed >> 16) & 0x7FFF,
+            "operand_b": low,
+            "var_b": (low & 0x7FFF) if low & 0x8000 else None,
+            "label_target": operands[2],
+        }
+    if op == 0x30:  # IfMmm: loop counter; handled in collapsed loops
+        return {
+            "var_index": operands[0],
+            "var_value": operands[1],
+            "label_target": operands[2] if operands[2] != 0xFFFFFFFF else None,
         }
     if op in (0x6E, 0x71):  # IfNotZero / IfZero: (var << 16 | label), fallback
         return {
