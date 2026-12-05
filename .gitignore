@@ -11,7 +11,9 @@ game/library/
 log.txt
 traceback.txt
 save_dump.txt
+files.txt
 *.rpyc
+*.bak
 game/saves/
 dist/
 game/script/sc*.rpy

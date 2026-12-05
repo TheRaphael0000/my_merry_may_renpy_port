@@ -2,21 +2,22 @@
     "expansion": false,
     "google_play_key": null,
     "google_play_salt": null,
-    "heap_size": null,
-    "icon_name": null,
+    "heap_size": "3",
+    "icon_name": "My Merry May",
     "include_pil": false,
     "include_sqlite": false,
     "layout": null,
-    "name": null,
+    "name": "My Merry May",
     "numeric_version": 1,
     "orientation": "sensorLandscape",
-    "package": null,
+    "package": "com.kid.mmm",
     "permissions": [
-        "VIBRATE"
+        "VIBRATE",
+        "INTERNET"
     ],
     "source": false,
     "store": "none",
-    "update_always": true,
+    "update_always": false,
     "update_icons": true,
     "update_keystores": true,
     "version": "1.0"
