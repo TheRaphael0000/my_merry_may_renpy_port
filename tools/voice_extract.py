@@ -10,6 +10,10 @@ continuous CD-XA ADPCM frames (16 bytes, 28 samples).
 This tool decodes the frames (22050 Hz mono) and writes OGG/WAV plus a manifest.
 It ships no game data.
 
+Decoding is CPU-bound pure Python and OGG encoding used to cost one ``ffmpeg``
+process per line, so the work runs in a process pool and the encoder is fed in
+batches: ``--jobs`` sets the number of workers (default: all CPU cores).
+
 Example:
     python tools/voice_extract.py --iso MyMerryMay_EN.iso --elf work/iso/SLPS_251.92 \
         --scenes-dir work/scenes --out work/converted/voice
@@ -18,22 +22,34 @@ Example:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import json
+import os
 import shutil
 import struct
 import subprocess
 import sys
 import wave
+from array import array
 from pathlib import Path
 
 from elf import ELF32
-from iso9660 import ISO9660
+from iso9660 import Entry, ISO9660
 
 TBL_A980 = 0x2D0C20
 SPECIAL = {0x2B64, 0x2B65, 0x2B66}
 F0 = [0, 60, 115, 98, 122]
 F1 = [0, 0, -52, -55, -60]
 FFMPEG = "ffmpeg"
+OGG_QUALITY = "3"
+BATCH_SIZE = 32
+
+# Populated in each worker (or in the main process when --jobs is 1).
+_ISO: ISO9660 | None = None
+_FILES: dict[int, Entry] = {}
+_OFFSETS: dict[int, tuple[int, int]] = {}
+_OUT: Path | None = None
+_RATE = 44100
 
 
 def load_groups(elf: ELF32) -> list[tuple[int, int]]:
@@ -46,6 +62,7 @@ def load_groups(elf: ELF32) -> list[tuple[int, int]]:
 
 def decode_xa(data: bytes) -> list[int]:
     out: list[int] = []
+    append = out.append
     old = older = 0
     for p in range(0, len(data) - 15, 16):
         hdr = data[p]
@@ -60,18 +77,24 @@ def decode_xa(data: bytes) -> list[int]:
             s = nib if nib < 8 else nib - 16
             sample = (s << 12) >> shift
             sample += (old * f0 + older * f1 + 32) >> 6
-            sample = max(-32768, min(32767, sample))
+            if sample > 32767:
+                sample = 32767
+            elif sample < -32768:
+                sample = -32768
             older, old = old, sample
-            out.append(sample)
+            append(sample)
     return out
 
 
 def write_wav(path: Path, samples: list[int], rate: int) -> None:
+    pcm = array("h", samples)
+    if sys.byteorder == "big":
+        pcm.byteswap()
     with wave.open(str(path), "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
         w.setframerate(rate)
-        w.writeframes(struct.pack(f"<{len(samples)}h", *samples))
+        w.writeframes(pcm.tobytes())
 
 
 def to_ogg(wav: Path, ogg: Path) -> bool:
@@ -80,12 +103,140 @@ def to_ogg(wav: Path, ogg: Path) -> bool:
         return False
     try:
         subprocess.run(
-            [exe, "-y", "-loglevel", "error", "-i", str(wav), "-c:a", "libvorbis", "-q:a", "3", str(ogg)],
+            [
+                exe,
+                "-y",
+                "-loglevel",
+                "error",
+                "-i",
+                str(wav),
+                "-c:a",
+                "libvorbis",
+                "-q:a",
+                OGG_QUALITY,
+                str(ogg),
+            ],
             check=True,
         )
         return True
     except Exception:
         return False
+
+
+def to_ogg_batch(pairs: list[tuple[Path, Path]]) -> list[bool]:
+    """Encode many WAVs with one ``ffmpeg`` process.
+
+    ``ffmpeg`` can take any number of inputs and map each one to its own
+    output, which removes the process-launch cost that dominated batch voice
+    extraction.  If the combined run fails (bad line, long command line), fall
+    back to encoding the files one at a time.
+    """
+    if not pairs:
+        return []
+    exe = shutil.which(FFMPEG)
+    if not exe:
+        return [False] * len(pairs)
+    cmd: list[str] = [exe, "-y", "-loglevel", "error"]
+    for wav, _ogg in pairs:
+        cmd += ["-i", str(wav)]
+    for i, (_wav, ogg) in enumerate(pairs):
+        cmd += ["-map", f"{i}:a", "-c:a", "libvorbis", "-q:a", OGG_QUALITY, str(ogg)]
+    try:
+        subprocess.run(cmd, check=True)
+        return [True] * len(pairs)
+    except Exception:
+        return [to_ogg(wav, ogg) for wav, ogg in pairs]
+
+
+def _setup(
+    iso: ISO9660,
+    files: dict[int, Entry],
+    offsets: dict[int, tuple[int, int]],
+    out: str | Path,
+    rate: int,
+) -> None:
+    global _ISO, _FILES, _OFFSETS, _OUT, _RATE
+    _ISO = iso
+    _FILES = files
+    _OFFSETS = offsets
+    _OUT = Path(out)
+    _RATE = rate
+
+
+def _init_worker(
+    iso_path: str,
+    files: dict[int, Entry],
+    offsets: dict[int, tuple[int, int]],
+    out: str,
+    rate: int,
+) -> None:
+    _setup(ISO9660(iso_path), files, offsets, out, rate)
+
+
+def _extract_voice(vid: int) -> tuple[int, int, float] | None:
+    """Decode one voice to ``v<id>.wav``; return ``(id, samples, duration)``."""
+    assert _ISO is not None and _OUT is not None
+    offset_info = _OFFSETS.get(vid)
+    if offset_info is None:
+        return None
+    group, offset = offset_info
+    entry = _FILES.get(group)
+    if entry is None or offset * 2048 + 0x20 > entry.size:
+        return None
+    header = _ISO.read_file(entry, offset * 2048, 0x20)
+    if header[:4] != b"\xb3\x0e\x00\x00":
+        return None
+    sectors = struct.unpack("<I", header[4:8])[0]
+    if sectors == 0:
+        return None
+    blob = _ISO.read_file(entry, offset * 2048, sectors * 2048)
+    pcm = decode_xa(blob[0x20:])
+    if not pcm:
+        return None
+    write_wav(_OUT / f"v{vid:05d}.wav", pcm, _RATE)
+    return vid, len(pcm), round(len(pcm) / _RATE, 3)
+
+
+def collect_ids(iso: ISO9660, elf: ELF32, groups: list[tuple[int, int]], ids: list[int]):
+    """Map each voice id to ``(group, sector offset)``; drop unusable ids."""
+    entries = {e.path.upper(): e for e in iso.list_files()}
+    files = {
+        g: entries[f"A980\\A98{g}.".upper()]
+        for g in range(4)
+        if f"A980\\A98{g}.".upper() in entries
+    }
+    offsets: dict[int, tuple[int, int]] = {}
+    for vid in ids:
+        g, idx = vid >> 16, vid & 0xFFFF
+        if g not in files or g >= len(groups):
+            continue
+        table_ptr, _extra = groups[g]
+        try:
+            offset = struct.unpack("<I", elf.read_vaddr(table_ptr + idx * 4, 4))[0]
+        except KeyError:
+            continue
+        if offset * 2048 + 0x20 > files[g].size:
+            continue
+        offsets[vid] = (g, offset)
+    return files, offsets
+
+
+def encode_voices(
+    pairs: list[tuple[Path, Path]], jobs: int
+) -> list[bool]:
+    """Encode WAVs to OGG in batches, several batches at a time."""
+    batches = [pairs[i : i + BATCH_SIZE] for i in range(0, len(pairs), BATCH_SIZE)]
+    workers = max(1, min(jobs, len(batches)))
+    results: list[bool] = []
+    if workers == 1:
+        for batch in batches:
+            results.extend(to_ogg_batch(batch))
+        return results
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(to_ogg_batch, batch) for batch in batches]
+        for future in futures:
+            results.extend(future.result())
+    return results
 
 
 def main() -> None:
@@ -98,6 +249,12 @@ def main() -> None:
     parser.add_argument("--rate", type=int, default=44100)
     parser.add_argument("--format", choices=["ogg", "wav"], default="ogg")
     parser.add_argument("--merge", action="store_true", help="merge into an existing manifest")
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=os.cpu_count() or 1,
+        help="parallel workers (default: all CPU cores; 1 = sequential)",
+    )
     args = parser.parse_args()
 
     if args.format == "ogg" and shutil.which(FFMPEG) is None:
@@ -124,66 +281,71 @@ def main() -> None:
     manifest: dict[str, dict] = {}
     if args.merge and (args.out / "manifest.json").exists():
         manifest = json.loads((args.out / "manifest.json").read_text(encoding="utf-8"))
-    if args.merge and manifest:
-        ids = [i for i in ids if str(i) not in manifest]
+    if manifest:
+        ids = [
+            i
+            for i in ids
+            if str(i) not in manifest or not (args.out / manifest[str(i)]["file"]).exists()
+        ]
 
     with ISO9660(args.iso) as iso:
-        entries = {e.path.upper(): e for e in iso.list_files()}
-        files = {}
-        for g in range(4):
-            name = f"A980\\A98{g}.".upper()
-            if name in entries:
-                files[g] = entries[name]
+        files, offsets = collect_ids(iso, elf, groups, ids)
+        missing = len(ids) - len(offsets)
+        pairs: list[tuple[int, int, float]] = []
 
-        ok = failed = 0
-        for vid in ids:
-            g = vid >> 16
-            idx = vid & 0xFFFF
-            if g not in files or g >= len(groups):
-                continue
-            table_ptr, _extra = groups[g]
-            try:
-                offset = struct.unpack("<I", elf.read_vaddr(table_ptr + idx * 4, 4))[0]
-            except KeyError:
-                failed += 1
-                continue
-            entry = files[g]
-            if offset * 2048 + 0x20 > entry.size:
-                continue
-            header = iso.read_file(entry, offset * 2048, 0x20)
-            if header[:4] != b"\xb3\x0e\x00\x00":
-                failed += 1
-                continue
-            sectors = struct.unpack("<I", header[4:8])[0]
-            if sectors == 0:
-                continue
-            blob = iso.read_file(entry, offset * 2048, sectors * 2048)
-            pcm = decode_xa(blob[0x20:])
-            if not pcm:
-                failed += 1
-                continue
-            wav = args.out / f"v{vid:05d}.wav"
-            write_wav(wav, pcm, args.rate)
-            if args.format == "ogg":
-                ogg = args.out / f"v{vid:05d}.ogg"
-                if to_ogg(wav, ogg):
-                    wav.unlink(missing_ok=True)
-                    outfile = ogg.name
-                else:
-                    outfile = wav.name
+        jobs = max(1, args.jobs)
+        if jobs == 1 or len(offsets) < 8:
+            _setup(iso, files, offsets, args.out, args.rate)
+            for i, vid in enumerate(offsets, 1):
+                result = _extract_voice(vid)
+                if result is not None:
+                    pairs.append(result)
+                if i % 250 == 0 or i == len(offsets):
+                    print(f"  decoded {i}/{len(offsets)} voices", flush=True)
+        else:
+            done = 0
+            with concurrent.futures.ProcessPoolExecutor(
+                max_workers=min(jobs, len(offsets)),
+                initializer=_init_worker,
+                initargs=(str(args.iso), files, offsets, str(args.out), args.rate),
+            ) as pool:
+                for result in pool.map(_extract_voice, offsets, chunksize=8):
+                    done += 1
+                    if result is not None:
+                        pairs.append(result)
+                    if done % 250 == 0 or done == len(offsets):
+                        print(f"  decoded {done}/{len(offsets)} voices", flush=True)
+
+    # Encoder input: one (wav, ogg) pair per decoded voice.
+    wav_pairs = [(args.out / f"v{vid:05d}.wav", args.out / f"v{vid:05d}.ogg") for vid, _n, _d in pairs]
+    failures = missing
+    if args.format == "ogg":
+        converted = encode_voices(wav_pairs, jobs)
+        for (wav, ogg), ok in zip(wav_pairs, converted):
+            if ok:
+                wav.unlink(missing_ok=True)
             else:
-                outfile = wav.name
-            manifest[str(vid)] = {
-                "file": outfile,
-                "samples": len(pcm),
-                "duration": round(len(pcm) / args.rate, 3),
-            }
-            ok += 1
+                failures += 1
+    for vid, samples, duration in sorted(pairs):
+        ogg = args.out / f"v{vid:05d}.ogg"
+        wav = args.out / f"v{vid:05d}.wav"
+        if args.format == "ogg" and ogg.exists():
+            outfile = ogg.name
+        else:
+            outfile = wav.name
+        manifest[str(vid)] = {
+            "file": outfile,
+            "samples": samples,
+            "duration": duration,
+        }
 
     (args.out / "manifest.json").write_text(
         json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    print(f"wrote {ok} voices to {args.out} ({failed} failures)")
+    print(
+        f"wrote {len(pairs)} voices to {args.out} "
+        f"({failures} unusable ids, {len(ids) - len(pairs)} skipped)"
+    )
 
 
 if __name__ == "__main__":

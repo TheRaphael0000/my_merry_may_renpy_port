@@ -14,6 +14,10 @@ Examples:
     python build.py --iso MyMerryMay_EN.iso --reuse-assets --build-package mac
     python build.py --iso MyMerryMay_EN.iso --reuse-assets --build-package android
 
+Re-package an already-built project without touching the ISO:
+
+    python build.py --package-only --build-package linux --renpy renpy
+
 Requires Python 3.13, Pillow, and ``ffmpeg`` on PATH (for OGG voice encoding).
 The Ren'Py SDK is only needed for ``--run``/``--lint``/``--build``.
 """
@@ -497,18 +501,57 @@ def write_file_menu_patterns(out_dir: Path) -> None:
     print(f"file menu patterns/arrow -> {out_dir}")
 
 
+def package_game(
+    args: argparse.Namespace,
+    game_root: Path,
+    packages: list[str],
+    wants_packages: bool,
+    build_android_apk: bool,
+) -> None:
+    """Run the optional lint/run and the distribution packaging steps."""
+    renpy_exe = find_renpy(args.renpy)
+    if args.lint:
+        run_exe(renpy_exe, game_root, "lint")
+    if wants_packages:
+        # Bare --build packages everything non-hidden; explicit package names
+        # narrow the selection.
+        selected = packages or None
+        print(f"\n[build] packaging the game into {args.build_dest}")
+        distribute(renpy_exe, game_root, args.build_dest.resolve(), selected)
+    if build_android_apk:
+        print(f"\n[build] building the Android APK into {args.build_dest}")
+        build_android(renpy_exe, game_root, args.build_dest.resolve())
+    if args.run:
+        raise SystemExit(launch(renpy_exe, game_root, screen=args.screen))
+
+
 def copy_assets(src: Path, dst: Path, pattern: str) -> int:
     dst.mkdir(parents=True, exist_ok=True)
     files = sorted(src.glob(pattern))
+    copied = 0
     for path in files:
-        shutil.copy2(path, dst / path.name)
-    print(f"copied {len(files)} {pattern} -> {dst}")
+        target = dst / path.name
+        src_stat = path.stat()
+        try:
+            dst_stat = target.stat()
+        except FileNotFoundError:
+            dst_stat = None
+        # copy2 preserves mtime, so an equal size+mtime means it is current.
+        if (
+            dst_stat is not None
+            and dst_stat.st_size == src_stat.st_size
+            and int(dst_stat.st_mtime) == int(src_stat.st_mtime)
+        ):
+            continue
+        shutil.copy2(path, target)
+        copied += 1
+    print(f"copied {copied}/{len(files)} {pattern} -> {dst}")
     return len(files)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--iso", type=Path, required=True, help="path to the user's ISO")
+    parser.add_argument("--iso", type=Path, help="path to the user's ISO (required unless --package-only)")
     parser.add_argument("--game", type=Path, default=ROOT / "game", help="Ren'Py project directory")
     parser.add_argument("--work", type=Path, default=ROOT / "work", help="scratch/output directory")
     parser.add_argument("--programs", default="0-7", help="programme numbers to build (default 0-7 = O0..O7)")
@@ -546,6 +589,14 @@ def main() -> None:
         help="package(s) to build: pc, win, linux, mac, market, web or android "
         "(repeatable; implies --build; default: all non-hidden packages)",
     )
+    parser.add_argument(
+        "--package-only",
+        "--no-extract",
+        dest="package_only",
+        action="store_true",
+        help="skip extraction/conversion and package the existing game/ folder; "
+        "implies --build and does not need --iso",
+    )
     args = parser.parse_args()
 
     # --build-package feeds the distribute package list; 'android' is special
@@ -560,13 +611,27 @@ def main() -> None:
             + ", ".join(unknown)
             + " (use pc, win, linux, mac, market, web or android)"
         )
-    wants_packages = bool(args.build or packages)
-    build_requested = args.build or build_android_apk or bool(packages)
+    wants_packages = bool(
+        args.build or packages or (args.package_only and not build_android_apk)
+    )
+    build_requested = args.build or args.package_only or build_android_apk or bool(packages)
 
+    game = args.game.resolve()
+    if args.package_only:
+        if not (game / "script.rpy").is_file():
+            raise SystemExit(
+                f"{game} has no script.rpy; run the full build once before "
+                "--package-only."
+            )
+        print("[package-only] skipping extraction and conversion")
+        package_game(args, game.parent, packages, wants_packages, build_android_apk)
+        return
+
+    if args.iso is None:
+        parser.error("--iso is required unless --package-only is given")
     iso = args.iso.resolve()
     if not iso.is_file():
         raise SystemExit(f"ISO not found: {iso}")
-    game = args.game.resolve()
     work = args.work.resolve()
     scenes_dir = work / "scenes"
     elf_dir = work / "iso"
@@ -579,30 +644,37 @@ def main() -> None:
     print("\n[1/6] extracting ELF and script overlays")
     extract_files(iso, elf_dir, ["SLPS_251.92"] + [f"OLM\\O{p}." for p in programs])
 
-    # 2. first pass: decode scenes so we know which sprites/voices are used
-    print("\n[2/6] decoding scenes")
-    for p in programs:
-        run_script(
-            TOOLS / "build_game.py",
-            "--overlay", work / "iso" / "OLM" / f"O{p}",
-            "--elf", elf,
-            "--program", p,
-            "--blocks", "0-17",
-            "--scene-prefix", PROGRAM_PREFIX.get(int(p), "p"),
-            "--scenes-dir", scenes_dir,
-            "--game", game,
-            "--decode-only",
-        )
-
-    # 3. decode assets
-    print("\n[3/6] decoding backgrounds, sprites, characters, voices and SEs")
+    # 2. first pass: decode scenes so we know which sprites/voices are used.
+    # With --reuse-assets the scene JSONs already exist and this pass can be
+    # skipped; the final scene build decodes them again anyway.
     have_assets = (
         (work / "converted" / "cg" / "manifest.json").exists()
         and (work / "converted" / "characters" / "manifest.json").exists()
         and (args.skip_voices or (work / "converted" / "voice" / "manifest.json").exists())
         and (args.skip_bgm or (work / "converted" / "bgm" / "manifest.json").exists())
     )
-    if args.reuse_assets and have_assets:
+    scenes_ready = next(scenes_dir.glob("*.json"), None) is not None
+    reuse_assets = args.reuse_assets and have_assets and scenes_ready
+    print("\n[2/6] decoding scenes")
+    if reuse_assets:
+        print("reusing previously decoded scenes")
+    else:
+        for p in programs:
+            run_script(
+                TOOLS / "build_game.py",
+                "--overlay", work / "iso" / "OLM" / f"O{p}",
+                "--elf", elf,
+                "--program", p,
+                "--blocks", "0-17",
+                "--scene-prefix", PROGRAM_PREFIX.get(int(p), "p"),
+                "--scenes-dir", scenes_dir,
+                "--game", game,
+                "--decode-only",
+            )
+
+    # 3. decode assets
+    print("\n[3/6] decoding backgrounds, sprites, characters, voices and SEs")
+    if reuse_assets:
         print("reusing existing converted assets")
     else:
         run_script(TOOLS / "cg_extract.py", "--iso", iso, "--elf", elf, "--out", work / "converted" / "cg")
@@ -624,6 +696,9 @@ def main() -> None:
                 "--scenes-dir", scenes_dir,
                 "--out", work / "converted" / "voice",
                 "--format", "ogg",
+                # Resume an interrupted extraction: voices whose file already
+                # exists are skipped instead of re-decoded and re-encoded.
+                "--merge",
             )
         if not args.skip_bgm:
             run_script(
@@ -632,6 +707,8 @@ def main() -> None:
                 "--scenes-dir", scenes_dir,
                 "--out", work / "converted" / "bgm",
                 "--format", "ogg",
+                # Keep tracks that are already rendered.
+                "--reuse",
             )
 
     # The common SE bank is small; always (re)extract it so the menus have
@@ -721,20 +798,7 @@ def main() -> None:
         f"bgm tracks: {n_bgm}   sound effects: {n_se}"
     )
     if args.lint or args.run or build_requested:
-        renpy_exe = find_renpy(args.renpy)
-        if args.lint:
-            run_exe(renpy_exe, game.parent, "lint")
-        if wants_packages:
-            # Bare --build packages everything non-hidden; explicit package
-            # names (and the platform switches) narrow the selection.
-            selected = packages or None
-            print(f"\n[build] packaging the game into {args.build_dest}")
-            distribute(renpy_exe, game.parent, args.build_dest.resolve(), selected)
-        if build_android_apk:
-            print(f"\n[build] building the Android APK into {args.build_dest}")
-            build_android(renpy_exe, game.parent, args.build_dest.resolve())
-        if args.run:
-            raise SystemExit(launch(renpy_exe, game.parent, screen=args.screen))
+        package_game(args, game.parent, packages, wants_packages, build_android_apk)
 
 
 if __name__ == "__main__":

@@ -86,6 +86,14 @@ python build.py --iso path\to\MyMerryMay_EN.iso --build-package mac
 python build.py --iso path\to\MyMerryMay_EN.iso --build-package android
 ```
 
+To package the project that is already built without extracting anything from
+the ISO again, use `--package-only` (no `--iso` needed):
+
+```powershell
+python build.py --package-only --renpy path\to\renpy
+python build.py --package-only --build-package linux --renpy path\to\renpy
+```
+
 ## Using the official soundtrack CD
 
 The game's music is sequenced data (Sony CSL/IECS), and the build renders it to

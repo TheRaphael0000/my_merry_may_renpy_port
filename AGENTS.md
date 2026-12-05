@@ -41,7 +41,13 @@ reflect the hack's modifications; do not assume stock KID behavior.
 - Working dir: this repository (the session's current directory).
 - Rebuild + verify loop (no ISO re-extraction needed):
   `python build.py --iso MyMerryMay_EN.iso --reuse-assets --programs 0-7`, then
-  `python start.py --lint` (expect `58 menus, 1,998 images, 18 screens`).
+  `python start.py --lint` (expect `58 menus, 1,999 images, 20 screens`).
+- Asset extraction is parallel by default (`--jobs` on `voice_extract.py`,
+  `cg_extract.py`, `sprite_extract.py`, `sprite_compose.py` and `render_bgm.py`;
+  BGM defaults to 4 workers for memory). `build.py` passes `--merge`/`--reuse`
+  so a repeated or interrupted build only converts missing voices and BGM
+  tracks; delete `work/converted/voice` or `work/converted/bgm` to force those
+  to be regenerated after changing the decoders/encoders.
 - `python start.py --screen N` launches the game on Windows and centres its
   window on monitor N (`0` = primary, `1` = second, ...; default `1`). Ren'Py's
   saved window position is ignored so it lands there every run. `build.py
@@ -51,6 +57,8 @@ reflect the hack's modifications; do not assume stock KID behavior.
   platform packages to `dist/`; `--build-package pc|linux|mac` selects a single
   package (Android uses the launcher's RAPT/gradle `android_build` command and
   needs RAPT installed), and `--build-dest DIR` changes the output directory.
+  `--package-only` (alias `--no-extract`) repackages the existing `game/`
+  folder without an ISO.
 
 ## ISO facts (read-only analysis)
 - `MyMerryMay_EN.iso` = 1,742,536,704 bytes; volume `MY_MERRY_MAY`; boot

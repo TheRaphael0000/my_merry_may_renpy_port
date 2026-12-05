@@ -22,8 +22,10 @@ Example:
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -34,9 +36,14 @@ import numpy as np
 
 from elf import ELF32
 from iecs import Synth, parse_hd, parse_sq
-from iso9660 import ISO9660
+from iso9660 import Entry, ISO9660
 
 FFMPEG = "ffmpeg"
+
+_ISO: ISO9660 | None = None
+_ENTRIES: dict[str, Entry] = {}
+_OUT: Path | None = None
+_RATE = 44100
 
 
 def load_table(elf: ELF32) -> list[tuple[int, int, int, int]]:
@@ -114,6 +121,36 @@ def write_wav(path: Path, pcm: np.ndarray, sample_rate: int, peak: float = 32767
         handle.writeframes(data.tobytes())
 
 
+def _setup(iso: ISO9660, entries: dict[str, Entry], out: Path, rate: int) -> None:
+    global _ISO, _ENTRIES, _OUT, _RATE
+    _ISO = iso
+    _ENTRIES = entries
+    _OUT = out
+    _RATE = rate
+
+
+def _init_worker(iso_path: str, out: str, rate: int) -> None:
+    iso = ISO9660(iso_path)
+    _setup(iso, {e.path.upper(): e for e in iso.list_files()}, Path(out), rate)
+
+
+def _render_track(job: tuple[int, list[str]]) -> tuple[int, dict | None, float, str | None]:
+    """Render one track to a temporary ``.npy``; return ``(id, info, peak, error)``.
+
+    The PCM is kept on disk until every track has been rendered, because the
+    final normalisation needs the loudest sample across the whole batch.
+    """
+    assert _ISO is not None and _OUT is not None
+    bgm_id, names = job
+    try:
+        blobs = [_ISO.read_file(_ENTRIES[name.upper()]) for name in names]
+        pcm, info = render_one(*blobs, sample_rate=_RATE)
+    except Exception as exc:  # keep going on a malformed track
+        return bgm_id, None, 0.0, f"{type(exc).__name__}: {exc}"
+    np.save(_OUT / f"_render_{bgm_id:03d}.npy", pcm)
+    return bgm_id, info, float(np.abs(pcm).max()), None
+
+
 def to_ogg(wav: Path, ogg: Path) -> bool:
     exe = shutil.which(FFMPEG)
     if not exe:
@@ -138,6 +175,14 @@ def main() -> None:
     parser.add_argument("--rate", type=int, default=44100)
     parser.add_argument("--format", choices=["ogg", "wav"], default="ogg")
     parser.add_argument("--reuse", action="store_true", help="skip ids already in the manifest")
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        # Each renderer holds a whole track plus its FFT buffers in memory, so
+        # more than a few workers stops helping (and can exhaust RAM).
+        default=max(1, min(4, os.cpu_count() or 1)),
+        help="parallel workers (default: 4; 1 = sequential)",
+    )
     args = parser.parse_args()
 
     elf = ELF32(args.elf)
@@ -165,7 +210,11 @@ def main() -> None:
         print("ffmpeg not found on PATH; writing WAV instead")
         args.format = "wav"
 
-    rendered: list[tuple[int, np.ndarray, dict]] = []
+    # Drop PCM files left behind by an interrupted run.
+    for stale in args.out.glob("_render_*.npy"):
+        stale.unlink(missing_ok=True)
+
+    used_ids: dict[int, list[str]] = {}
     with ISO9660(args.iso) as iso:
         entries = {e.path.upper(): e for e in iso.list_files()}
         for bgm_id in ids:
@@ -185,14 +234,32 @@ def main() -> None:
             if any(name.upper() not in entries for name in names):
                 print(f"bgm {bgm_id}: missing files {names}; skipped")
                 continue
-            blobs = [iso.read_file(entries[name.upper()]) for name in names]
-            try:
-                pcm, info = render_one(*blobs, sample_rate=args.rate)
-            except Exception as exc:  # keep going on a malformed track
-                print(f"bgm {bgm_id}: {exc}; skipped")
-                continue
-            rendered.append((bgm_id, pcm, info))
-            print(f"bgm {bgm_id}: {names[0]} -> {info['duration']:.1f}s ({info['voices']} notes)")
+            used_ids[bgm_id] = names
+
+        job_list = list(used_ids.items())
+        rendered: list[tuple[int, dict, float]] = []
+        jobs = max(1, args.jobs)
+        if jobs == 1 or len(job_list) < 2:
+            _setup(iso, entries, args.out, args.rate)
+            for job in job_list:
+                bgm_id, info, peak, error = _render_track(job)
+                if error is not None:
+                    print(f"bgm {bgm_id}: {error}; skipped")
+                    continue
+                rendered.append((bgm_id, info, peak))  # type: ignore[arg-type]
+                print(f"bgm {bgm_id}: {used_ids[bgm_id][0]} -> {info['duration']:.1f}s ({info['voices']} notes)")  # type: ignore[index]
+        else:
+            with concurrent.futures.ProcessPoolExecutor(
+                max_workers=min(jobs, len(job_list)),
+                initializer=_init_worker,
+                initargs=(str(args.iso), str(args.out), args.rate),
+            ) as pool:
+                for bgm_id, info, peak, error in pool.map(_render_track, job_list, chunksize=1):
+                    if error is not None:
+                        print(f"bgm {bgm_id}: {error}; skipped")
+                        continue
+                    rendered.append((bgm_id, info, peak))  # type: ignore[arg-type]
+                    print(f"bgm {bgm_id}: {used_ids[bgm_id][0]} -> {info['duration']:.1f}s ({info['voices']} notes)")  # type: ignore[index]
 
     if not rendered:
         manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -201,9 +268,10 @@ def main() -> None:
 
     # Normalise every fresh track with one shared scale so their loudness
     # relationships survive.
-    peak = max(float(np.abs(pcm).max()) for _, pcm, _ in rendered)
+    peak = max(item[2] for item in rendered)
     peak = min(peak, 32767.0) if peak > 0 else 32767.0
-    for bgm_id, pcm, info in rendered:
+    for bgm_id, info, _peak in rendered:
+        pcm = np.load(args.out / f"_render_{bgm_id:03d}.npy")
         stem = f"bgm_{bgm_id:03d}"
         wav = args.out / f"{stem}.wav"
         write_wav(wav, pcm, args.rate, peak=peak)
@@ -237,6 +305,7 @@ def main() -> None:
                     else:
                         entry[suffix] = part_wav.name
         manifest[str(bgm_id)] = entry
+        (args.out / f"_render_{bgm_id:03d}.npy").unlink(missing_ok=True)
 
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"wrote {len(rendered)} BGM tracks to {args.out}")
