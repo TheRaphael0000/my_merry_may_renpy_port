@@ -34,3 +34,5 @@ venv/
 .DS_Store
 Thumbs.db
 errors.txt
+
+*.keystore
